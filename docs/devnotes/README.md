@@ -89,7 +89,7 @@ runs.
 | Day 02 | [day-02.md](day-02.md) | An LLM is a stateless function. Everything else is you |
 | Day 03 | [day-03.md](day-03.md) | Your repo does not fit in the context window. Now what? |
 | Day 04 | [day-04.md](day-04.md) | Stop parsing prose. Make the model return a struct |
-| Day 05 | coming | Temperature, top-p, and the myth of creative settings |
+| Day 05 | [day-05.md](day-05.md) | Temperature, top-p, and the myth of creative settings |
 | Day 06 | coming | Tool calling, hand-rolled: what the API actually sends |
 | Day 07 | coming | I gave it a repo I had never seen. It found the front door |
 | Day 08 | coming | Your tool descriptions are the prompt. Write them like a contract |

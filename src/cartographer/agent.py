@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from cartographer.budget import METER
+from cartographer.config import SAMPLING
 from cartographer.records import (
     INSTRUCTION,
     REPAIR,
@@ -34,6 +35,7 @@ def post(
     response_format: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {"model": MODEL, "messages": messages}
+    payload.update(SAMPLING.payload())
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
     if response_format is not None:
