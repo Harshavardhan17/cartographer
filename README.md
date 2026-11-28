@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 5. The agent describes each file as typed records checked against a JSON Schema, sends an explicit, documented sampling config on every request, and measures how much of its answer stays the same across repeated runs. The onboarding map is still to come; follow along or come back at v1.0.
+Day 6. The agent explores a repository with two tools, `list_files` and `read_file`, inside a sandbox: you give it a task and it decides what to read, in a bounded loop. It also describes files as schema-checked records and sends an explicit, documented sampling config on every request. The onboarding map is still to come; follow along or come back at v1.0.
 
 ## Why
 
