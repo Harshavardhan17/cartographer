@@ -7,19 +7,14 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from cartographer import agent, graph, mapper, tools, trust
+from test_client import call_of
 from test_mapper import SAMPLE
 
+READ_APP = '{"path": "src/app.py", "start": 1, "end": 5}'
+
 TURNS: list[dict[str, Any]] = [
-    {
-        "content": None,
-        "tool_calls": [
-            {
-                "id": "call_1",
-                "type": "function",
-                "function": {"name": "list_files", "arguments": '{"pattern": "*.py"}'},
-            }
-        ],
-    },
+    {"content": None, "tool_calls": [call_of("call_1", "list_files", '{"pattern": "*.py"}')]},
+    {"content": None, "tool_calls": [call_of("call_2", "read_file", READ_APP)]},
     {"content": "src/app.py is the entry point"},
     {"content": json.dumps(asdict(SAMPLE))},
 ]
@@ -50,7 +45,7 @@ def test_the_graph_and_the_function_send_the_same_requests_and_build_the_same_ma
     sent_by_function = install(monkeypatch)
     by_function = mapper.map_repo(repo, max_turns=4)
 
-    assert len(sent_by_graph) == 3
+    assert len(sent_by_graph) == len(TURNS)
     assert sent_by_graph == sent_by_function
     assert by_graph == by_function == SAMPLE
 
@@ -73,9 +68,22 @@ def test_the_state_hands_each_node_what_the_last_one_wrote(
     final = graph.SCAN.invoke(graph.start(repo, 4))
 
     roles = [message["role"] for message in final["transcript"]]
-    assert roles == ["system", "user", "assistant", "tool", "assistant"]
+    assert roles == ["system", "user", "assistant", "tool", "assistant", "tool", "assistant"]
     assert '--- list_files({"pattern": "*.py"}) ---' in final["digest"]
     assert final["repo_map"] == SAMPLE
+
+
+def test_the_scan_records_what_it_read_and_what_it_still_does_not_know(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch)
+
+    final = graph.SCAN.invoke(graph.start(repo, 4))
+
+    assert final["visited"] == ["src/app.py"]
+    assert final["symbols"] == SAMPLE.key_symbols
+    assert final["questions"] == ["not shown in the notes - plugins load lazily"]
+    assert final["asked"] == final["questions"]
 
 
 def test_the_first_node_points_the_tools_at_the_root_the_state_names(
@@ -103,14 +111,14 @@ def test_an_initial_state_missing_a_key_fails_at_the_node_that_needs_it(
 def test_without_a_saver_a_failed_graph_starts_again_from_the_first_node(
     monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
 ) -> None:
-    install(monkeypatch, fail_at=3)
+    install(monkeypatch, fail_at=len(TURNS))
     with pytest.raises(ConnectionError):
         graph.map_repo(repo, max_turns=4)
 
     sent = install(monkeypatch)
     graph.map_repo(repo, max_turns=4)
 
-    assert len(sent) == 3
+    assert len(sent) == len(TURNS)
 
 
 def test_with_a_saver_the_same_graph_repeats_only_the_step_that_failed(
@@ -118,15 +126,15 @@ def test_with_a_saver_the_same_graph_repeats_only_the_step_that_failed(
 ) -> None:
     saved_scan = graph.BUILDER.compile(checkpointer=InMemorySaver())
     config: Any = {"configurable": {"thread_id": "one-scan"}}
-    sent = install(monkeypatch, fail_at=3)
+    sent = install(monkeypatch, fail_at=len(TURNS))
     with pytest.raises(ConnectionError):
         saved_scan.invoke(graph.start(repo, 4), config)
     assert saved_scan.get_state(config).next == ("synthesise",)
 
     final = saved_scan.invoke(None, config)
 
-    assert len(sent) == 4
-    assert sent[3] == sent[2]
+    assert len(sent) == len(TURNS) + 1
+    assert sent[-1] == sent[-2]
     assert final["repo_map"] == SAMPLE
 
 
@@ -152,3 +160,4 @@ def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
     assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(SAMPLE)
     assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(SAMPLE)
     assert printed.err.count("node       ") == (3 if module is graph else 0)
+    assert ("visited   1  symbols   1  open  1  asked  1" in printed.err) == (module is graph)
