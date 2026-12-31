@@ -49,11 +49,8 @@ What a check of that map against click's source found, before anyone answered:
 
 ### The answer
 
-<!-- PENDING-RUN (the user's answer). Use one of these, with the real values.
-APPROVED: "I read it and approved it. No request was made, and `maps/click.md` was written. My reason: <reason>."
-REJECTED: "I rejected it with this note: <note>. The second look took <n> requests. The new map <what changed, checked against the source>. I then <approved or rejected> it."
--->
-Not answered yet.
+Approved. The author was shown the map and the list above, and said yes, without a reason. No request was made, and
+`maps/click.md` was written exactly as shown, wrong names included. The gate asks for a reason only when the answer is no.
 
 ## Observed with langgraph 1.3.6
 

@@ -745,7 +745,7 @@ new one in the same folder, and answer with one of these:
 
 `--approve` needs no key and makes no request. `--reject` needs the key, makes at most 18 requests, and asks you again.
 
-The recorded scan has not been answered yet.
+The recorded scan was answered with a yes, in one word and with no reason. `--approve` made no request, wrote `maps/click.md` exactly as it had been shown, and removed the scan from the checkpoint file. A second `--show` then said that no map was waiting for an answer.
 
 If you do not want to answer, delete the scan: `rm -r .cartographer`. It holds source code.
 
@@ -809,7 +809,8 @@ This is the recorded build's version. Use your own map and your own answer.
 
     ### The answer
 
-    Not answered yet.
+    Approved. The author was shown the map and the list above, and said yes, without a reason. No request was made, and
+`maps/click.md` was written exactly as shown, wrong names included. The gate asks for a reason only when the answer is no.
 
     ## Observed with langgraph 1.3.6
 
