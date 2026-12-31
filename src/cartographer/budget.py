@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 SOURCE_SUFFIXES = {".py", ".pyi", ".md", ".rst", ".toml", ".cfg", ".ini", ".yaml", ".yml"}
 SKIP_DIRECTORIES = {
+    ".cartographer",
     ".git",
     ".venv",
     "venv",

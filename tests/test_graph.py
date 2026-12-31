@@ -163,7 +163,7 @@ def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     install(monkeypatch)
-    monkeypatch.setattr(mapper, "MAPS", repo / "maps")
+    monkeypatch.chdir(repo)
     monkeypatch.setattr("sys.argv", ["scan", str(repo)])
 
     module.main()

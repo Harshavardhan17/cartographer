@@ -3,9 +3,10 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from cartographer import agent, mapper, tools
+from cartographer import agent, checkpoints, mapper, tools
 from cartographer.budget import METER
 from cartographer.records import RepoMap
 from cartographer.state import Scan, files_read, open_questions, start, union
@@ -107,16 +108,11 @@ def map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
     return finished(SCAN.invoke(first, {"recursion_limit": backstop(first["max_passes"])}))
 
 
-def main() -> None:
-    root = mapper.opening("cartographer.graph")
-
-    first = start(root, 14)
-    final = first
+def drive(compiled: Any, entry: Scan | None, config: RunnableConfig) -> Scan:
+    final: Scan = compiled.get_state(config).values
     item: Any
-    for mode, item in SCAN.stream(
-        first,
-        {"recursion_limit": backstop(first["max_passes"])},
-        stream_mode=["updates", "values"],
+    for mode, item in compiled.stream(
+        entry, config, stream_mode=["updates", "values"], durability="sync"
     ):
         if mode == "updates":
             for node, wrote in item.items():
@@ -124,11 +120,37 @@ def main() -> None:
         else:
             final = item
             print(f"state      {summary(final)}", file=sys.stderr)
-    print(
-        f"stopped    {route_after_synthesis(final)}, {len(final['questions'])} still open",
-        file=sys.stderr,
-    )
-    mapper.save(root, finished(final))
+    return final
+
+
+def main() -> None:
+    resume = "--resume" in sys.argv[1:]
+    if resume:
+        sys.argv.remove("--resume")
+    root = mapper.opening("cartographer.graph [--resume]")
+
+    first = start(root, 14)
+    thread = checkpoints.thread_name(root)
+    config = checkpoints.run_config(thread, backstop(first["max_passes"]))
+    with checkpoints.durable_saver(checkpoints.DATABASE) as saver:
+        compiled = BUILDER.compile(checkpointer=saver)
+        saved = compiled.get_state(config)
+        if resume and not saved.values:
+            sys.exit(f"there is no saved scan of {root}")
+        if saved.values and not resume:
+            sys.exit(
+                f"an unfinished scan of {root} is saved. Continue it with --resume, "
+                f"or delete {checkpoints.DATABASE.parent}/ to start again"
+            )
+        if resume:
+            print(f"resuming   at {', '.join(saved.next) or 'the end'}", file=sys.stderr)
+        final = drive(compiled, None if resume else first, config)
+        print(
+            f"stopped    {route_after_synthesis(final)}, {len(final['questions'])} still open",
+            file=sys.stderr,
+        )
+        mapper.save(root, finished(final))
+        saver.delete_thread(thread)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 18. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 19. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -66,7 +66,15 @@ answer right, three partly right, one wrong.
     uv run python -m cartographer.graph /path/to/the/repository    # the same three, as a graph
 
 A test checks that both send the model the same requests. The graph also reports each step as
-it finishes. Neither can resume a failed run yet. See `docs/graph.md`.
+it finishes, and can continue after it dies. See `docs/graph.md`.
+
+## Continuing a scan that died
+
+    uv run python -m cartographer.graph --resume /path/to/the/repository
+
+The unfinished scan is in `.cartographer/`, in the folder you started it from. It holds
+source code and model output. It is deleted when the map is written, or with
+`rm -r .cartographer`. See `docs/durability.md`.
 
 ## What it does
 
@@ -82,7 +90,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 1. It is told to read Python one symbol at a time, but it still falls back to slices of a
    file. A function with `@overload` stubs is one cause: `read_symbol` calls the name
    ambiguous and offers the same name back, so the model has to use `read_file`.
-2. A run is one shot. A rate limit or a timeout partway through loses everything.
+2. A graph run that dies can be continued with `--resume`, from the last finished step.
+   The step it died in is run again from its start, and exploring is one step of up to 15
+   requests. `cartographer.mapper` and the MCP server's `map_repo` still lose everything.
 3. One server process serves one repository, fixed by `CARTOGRAPHER_ROOT` before it
    starts; set it, or the server serves the folder it was started in. `map_repo` can also map
    repositories under `CARTOGRAPHER_ALLOWED_ROOTS`, and sends what it reads to the model
