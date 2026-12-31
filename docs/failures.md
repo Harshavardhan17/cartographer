@@ -56,7 +56,7 @@ Then all of them were run through the guards again, offline:
 
 **That scan with 121 refusals made a good map in the end:** 41 names and 41 lines were right. The guard would not have stopped it. It would have told the model earlier.
 
-`finish_reason` was not saved before today. For the older scans, a reply counts as cut off if it used the whole reply limit. The three answers of Day 8 were saved whole,
+`finish_reason` was not saved with these explorations. (The request logs of Days 14 to 18 have it, and those of Day 17 say `length` three times. Corrected on Day 30.) For the older scans, a reply counts as cut off if it used the whole reply limit. The three answers of Day 8 were saved whole,
 and all say `length`.
 
 ## One real scan with the guards

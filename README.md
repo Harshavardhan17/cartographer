@@ -4,11 +4,16 @@ An agent that reads a codebase you have never seen and produces an onboarding ma
 the entry points, the small fraction of the code that carries the weight, how data
 moves through it, and where your first change would go.
 
-Built in the open over 30 days. Each day adds one capability and one write-up.
+Built in the open in 30 parts, called days. Each adds one capability and one write-up.
 
 ## Status
 
-Day 29. It never writes into the repository it reads, unless you ask for it; see `docs/boundary.md`. Three guards stop a run, or tell the model, when something goes wrong without an error; see `docs/failures.md`. Paid models are refused unless you name one and set a limit; see `docs/cost.md`. A scan can record what each step did; see `docs/tracing.md`. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+v1.0. The command and the map format stay as they are until a new major version, and the tests pass in a fresh clone. It does not mean that the maps are right: a person has to say yes before one is written, and should look first. What v1.0 promises is in `docs/v1.md`, what changed is in `CHANGELOG.md`, and what does not work is under "Limitations" below.
+
+- **What it is:** one agent that explores a repository with four reading tools, and writes an onboarding map with a file and a line for each symbol. See `docs/graph.md`.
+- **Around the scan:** it goes back to files its map names and nobody read (`docs/cycles.md`), it can continue after a crash (`docs/durability.md`), it waits for a person (`docs/approval.md`), it keeps notes (`docs/memory.md`), and it stops at a cost limit (`docs/cost.md`).
+- **How good it is:** a small eval scores names, lines and files. It did not notice a weaker agent. See `docs/evals.md`.
+- **Looking back:** what was measured, and what should have been done earlier, is in `docs/retrospective.md`.
 
 ## Why
 
@@ -21,14 +26,15 @@ already; it is just not in a shape a newcomer can read.
 Requires Python 3.12 and an OpenRouter key.
 
     git clone https://github.com/Harshavardhan17/cartographer && cd cartographer
-    uv venv && uv pip install -e ".[dev]"
+    uv sync --locked --extra dev
     read -rs "?OpenRouter key: " k && export OPENROUTER_API_KEY="$k" && unset k
 
     git clone --branch 8.5.0 https://github.com/pallets/click ~/workspace/personal/targets/click
     export CARTOGRAPHER_TARGET="$HOME/workspace/personal/targets/click"
     uv run cartographer "$CARTOGRAPHER_TARGET"
 
-It writes `maps/click.md` and prints it. A run costs nothing on a free model; check
+It explores, and then stops and asks you. `uv run cartographer --show "$CARTOGRAPHER_TARGET"` prints
+the map, and `--approve` in place of `--show` writes `maps/click.md`. A run costs nothing on a free model; check
 which tool-calling models are free today rather than trusting a model id in a README.
 
 ## Use it from your editor
@@ -149,7 +155,7 @@ This is checked by tests, and it is not a sandbox. See `docs/boundary.md`.
 
 ## Limitations
 
-Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
+Honest, as of v1.0. Reviews of real runs are in `docs/reviews/`.
 
 1. It is told to read Python one symbol at a time, but it still falls back to slices of a
    file. A function with `@overload` stubs is one cause: `read_symbol` calls the name
@@ -187,8 +193,8 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    The map is asked for at most 20 findings, because one map of click did not fit in 8192.
 10. The scan goes back at most twice, to read files the map names but nobody opened, and
     writes the map again each time. It does not check claims about files it did read. A
-    second map is not always better: in one real scan it gave 4 of 37 names a wrong prefix
-    that the first map did not have.
+    second map is not always better: in one real scan all names and lines of the first map were
+    right already.
 11. An approval says that a person said yes. It does not check that the map is right. The MCP
     server has no tool to approve a map, but an agent that can run commands in your terminal
     could run that one too.
@@ -211,6 +217,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
     refusals comes from 29 saved explorations of this project. See `docs/failures.md`.
 18. The process runs with your rights. The rule that it does not write into the repository is in
     its code and tests, and not enforced by the system. See `docs/boundary.md`.
+19. All full scans were made of two Python libraries, click and httpx, with free models. Only Python
+    has symbol tools; in any other language the agent can list, search and read files. The scans
+    were started one at a time, on one computer.
 
 ## Dev notes
 

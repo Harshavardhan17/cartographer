@@ -76,6 +76,10 @@ them with a wrong line. In the map written again:
 The lines were corrected. The names were not: the prefix spread to every symbol. `click.echo` is how a user of the
 library writes it, but `read_python_symbol` cannot find that name in the file.
 
+**Corrected on Day 25:** a leading `click.` is not a wrong name. It is how a user of the library writes it, and the eval allows it.
+By that rule all names in both maps exist in the file they name, and what going back changed is the lines. One of the 30 names,
+`click.Exit`, is in the file but is not offered to users under that name.
+
 ### The fresh scan
 
 The first map named 34 symbols, 12 of them in three files that had not been read. All 34 names and lines were already
