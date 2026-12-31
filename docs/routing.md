@@ -49,6 +49,8 @@ Checked against click's source:
 | `click.prompt` at `termui.py:138` | `prompt`. Line 138 is where its first overload starts |
 | four exceptions in `exceptions.py` | names and lines are right |
 
+**Corrected on Day 25:** a leading `click.` is how users write a name, so the three names are fine. Two lines are wrong, 70 and 42.
+
 The follow-up reported all of these. It also gave 31 as the right line for `get_current_context`, which is wrong. A
 second look finds mistakes and can make its own.
 

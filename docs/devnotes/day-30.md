@@ -405,8 +405,8 @@ Change `0.0.1` to `1.0.0` in both.
 
     ## What did not work
 
-    - **The graph did not make better maps** than three function calls (Day 21). It made it possible to continue, to go back and to ask.
-    - **Notes from an earlier scan did not save anything** (Day 22): fewer requests, 80% more tokens, one run each.
+    - **The graph did not clearly make better maps** than three function calls (Day 21): fewer wrong lines, and a lower score. It made it possible to continue, to go back and to ask.
+    - **Notes from an earlier scan did not save anything** (Day 22): fewer requests, 80% more tokens, and a map that was longer but scored lower, one run each.
     - **Five agents wrote no map** (Day 24). They read more files for fewer tokens, and then the map was cut off.
     - **The eval did not notice a weaker agent** (Day 25). So nothing here says that one version is better than another.
 

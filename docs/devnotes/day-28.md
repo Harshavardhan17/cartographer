@@ -643,13 +643,14 @@ This is the recorded build's version. Use your own failures.
 
     **That scan with 121 refusals made a good map in the end:** 41 names and 41 lines were right. The guard would not have stopped it. It would have told the model earlier.
 
-    `finish_reason` was not saved before today. For the older scans, a reply counts as cut off if it used the whole reply limit. The three answers of Day 8 were saved whole,
+    `finish_reason` was not saved with these explorations. (The request logs of Days 14 to 18 have it, and those of Day 17 say `length` three times. Corrected on Day 30.) For the older scans, a reply counts as cut off if it used the whole reply limit. The three answers of Day 8 were saved whole,
     and all say `length`.
 
     ## One real scan with the guards
 
     31 December 2026, click `8.5.0`, planned first, one run. 16 requests, 682,122 tokens in, cost 0. It stopped at the question and was not
-    answered. 68 tool calls, 5 refused, never two in a row. The map has 27 symbols, all names and lines right, and scores 0.88.
+    answered. 68 tool calls, 5 refused, never two in a row. The map has 27 symbols, all names and lines right by the
+    rule of `docs/evals.md`, and scores 0.88.
 
     **No guard fired.** That shows only that they did not get in the way of this one scan. All 16 answers had a `finish_reason`, so the provider does send it.
 

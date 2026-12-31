@@ -62,7 +62,8 @@ and all say `length`.
 ## One real scan with the guards
 
 31 December 2026, click `8.5.0`, planned first, one run. 16 requests, 682,122 tokens in, cost 0. It stopped at the question and was not
-answered. 68 tool calls, 5 refused, never two in a row. The map has 27 symbols, all names and lines right, and scores 0.88.
+answered. 68 tool calls, 5 refused, never two in a row. The map has 27 symbols, all names and lines right by the
+rule of `docs/evals.md`, and scores 0.88.
 
 **No guard fired.** That shows only that they did not get in the way of this one scan. All 16 answers had a `finish_reason`, so the provider does send it.
 

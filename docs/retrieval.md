@@ -151,11 +151,15 @@ line ranges, as it does without them. The two descriptions made its first reques
 | Calls of `search_text` | not offered | 0 |
 | Calls of `search_code` | not offered | 0 |
 | Symbols in the map | 16 | 16 |
-| Name exists in that file | 0 | 12 |
-| Line right, name allowed a `click.` in front | 15 | 12 |
+| Name exists in that file | 16 | 12 |
+| Line right | 15 | 12 |
 
 The same: commit, model id, turns, reply cap, sampling, number of second looks, empty memory. Not the same: two more tools in every request,
 and code that changed between the two days. One run each. The new scan was much shorter, and since it never searched, the
-searches are not the reason. In the map it wrote `main` for `Command.main`, and did that with four methods. The check counts those as wrong.
+searches are not the reason.
+
+**The map of the new scan is the weaker one.** It wrote `main` for `Command.main`, and did that with four methods. The check counts those as
+wrong. A leading `click.` is allowed, as in `docs/evals.md`, and all 16 names of the Day 22 map have it. The scores of Day 25 are 0.95 and 0.81.
+This is not a result about the search tools either, because they were not used.
 
 So both tools stay switched off by default.

@@ -73,7 +73,7 @@ notes of the first. It had no claims, because nobody approved a map. Both stoppe
 | Files opened | 12 | 19 |
 | Went back for unread files | once | no |
 | Symbols in the map | 16 | 35 |
-| Name exists in that file | 0 | 35 |
+| Name exists in that file | 16 | 35 |
 | Line number right | 15 | 35 |
 
 **The second scan was not cheaper.** It made fewer requests and sent 80% more tokens. It was asked not to list and
@@ -81,8 +81,11 @@ search again. It still made the same five `list_files` calls, and asked for the 
 files from the notes again, and seven more. `read_file` was used 48 times, against 12. Every request sends the whole
 transcript again, so long reads early are paid for many times.
 
-**Its map checked out better**, on names and lines. All 16 names in the first map had a `click.` in front, which is not the
-name in the file. That has happened in other scans too, with no memory involved.
+**Its map was longer, and not clearly better.** All names are right in both maps. The first has one wrong line, `click.Group`, and the second has
+none. On the score of Day 25 the first map is ahead, 0.95 against 0.88: it has 8 of the 10 most used names, and the second has 4.
+
+A leading `click.` is allowed in a name, as in `docs/evals.md`. All 16 names of the first map have it, and none of the second. One of the 16,
+`click.CliRunner`, is in the file, but users cannot use it under that name.
 
 One run each does not show that the notes caused either of these.
 

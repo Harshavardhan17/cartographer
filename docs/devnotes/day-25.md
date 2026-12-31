@@ -619,8 +619,8 @@ This is the recorded build's version. Use your own runs.
 
     It is not perfect. "Used most" here means used in the most test files, so `MockTransport` is in the key of httpx, and `get` is not.
 
-    **A leading `httpx.` is allowed** in a name. The tables from earlier days counted that as wrong, so their "name" column cannot be
-    compared with this one.
+    **A leading `httpx.` is allowed** in a name. The same goes for `click.`. The tables in `docs/week-three.md`, `docs/memory.md` and
+    `docs/retrieval.md` use this rule too, so they can be compared. The check on Days 17 and 18 still counted it as wrong; see `docs/cycles.md`.
 
     ## What is a matter of opinion
 

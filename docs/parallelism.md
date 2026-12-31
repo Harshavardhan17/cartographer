@@ -77,7 +77,7 @@ at most 25 exploring requests.
 | Tokens into the map writer, first try | 401,529 | 340,535 |
 | Replies from the map writer | 1 | 3, all cut off at 8,192 tokens |
 | Map | 41 symbols | **none** |
-| Names and lines right | 41 and 41 | |
+| Names and lines right, by the rule of `docs/evals.md` | 41 and 41 | |
 
 **The five agents produced no map.** They finished exploring. Then the map writer's reply was cut off at the reply cap, three
 times at the same character. The scan is saved at that step. It was not run again.
