@@ -7,6 +7,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from cartographer import agent, graph, mapper, tools, trust
+from cartographer.budget import METER
 from cartographer.records import RepoMap
 from test_client import call_of
 from test_mapper import SAMPLE
@@ -40,6 +41,7 @@ def install(
         sent.append(json.loads(json.dumps([messages, keywords])))
         if len(sent) == fail_at:
             raise ConnectionError("dropped on purpose")
+        METER.record({})
         return {"choices": [{"message": remaining.pop(0)}]}
 
     monkeypatch.setattr(agent, "post", fake_post)

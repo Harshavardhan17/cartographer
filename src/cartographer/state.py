@@ -29,10 +29,14 @@ def by_location(left: list[Symbol], right: list[Symbol]) -> list[Symbol]:
 class Scan(TypedDict):
     root: str
     max_turns: int
+    max_passes: int
+    max_calls: int
     transcript: Annotated[list[Message], operator.add]
     visited: Annotated[list[str], union]
     symbols: Annotated[list[Symbol], by_location]
     asked: Annotated[list[str], operator.add]
+    passes: Annotated[int, operator.add]
+    calls: Annotated[int, operator.add]
     digest: str
     questions: list[str]
     repo_map: RepoMap | None
@@ -60,14 +64,18 @@ def open_questions(repo_map: RepoMap, visited: list[str]) -> list[str]:
     ]
 
 
-def start(root: pathlib.Path, max_turns: int) -> Scan:
+def start(root: pathlib.Path, max_turns: int, max_passes: int = 2, max_calls: int = 24) -> Scan:
     return {
         "root": str(root.resolve()),
         "max_turns": max_turns,
+        "max_passes": max_passes,
+        "max_calls": max_calls,
         "transcript": [],
         "visited": [],
         "symbols": [],
         "asked": [],
+        "passes": 0,
+        "calls": 0,
         "digest": "",
         "questions": [],
         "repo_map": None,

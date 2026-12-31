@@ -178,6 +178,8 @@ class RepoMap:
     findings: list[Finding]
 
 
+MAX_FINDINGS = 20
+
 MAP_SCHEMA = json_object(
     {
         "repository": {"type": "string"},
@@ -185,7 +187,7 @@ MAP_SCHEMA = json_object(
         "key_symbols": {"type": "array", "items": SYMBOL_SCHEMA},
         "data_flow": {"type": "array", "items": {"type": "string"}},
         "first_change": {"type": "string"},
-        "findings": {"type": "array", "items": FINDING_SCHEMA},
+        "findings": {"type": "array", "items": FINDING_SCHEMA, "maxItems": MAX_FINDINGS},
     }
 )
 
@@ -198,7 +200,7 @@ MAP_RESPONSE_FORMAT: dict[str, Any] | None = (
     else None
 )
 
-MAP_INSTRUCTION = """You are writing the onboarding map for a repository, from notes
+MAP_INSTRUCTION = f"""You are writing the onboarding map for a repository, from notes
 someone else took while reading it.
 
 You did not read the repository yourself. Everything you are given below is a tool
@@ -218,6 +220,7 @@ notes), and role.
 "first_change": where a newcomer's first change would most likely go, and why.
 "findings": claim, evidence (name the file and line the notes showed you), and
 confidence, which is "high" only when the notes contain the line you are citing.
+At most {MAX_FINDINGS}: the ones a newcomer most needs before a first change.
 """
 
 

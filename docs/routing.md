@@ -1,6 +1,7 @@
 # Routing
 
-After the map is written, the graph either ends or goes back once to read more.
+This page describes the graph as it was on Day 17, when it could go back once and then ended. It now loops; see
+`docs/cycles.md`. The decision below is the same.
 
     START -> explore -> digest -> synthesise -> END            label "done"
                                             \-> expand -> END  label "expand"

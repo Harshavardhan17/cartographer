@@ -102,7 +102,7 @@ runs.
 | Day 15 | [day-15.md](day-15.md) | Chains break. Why LangGraph exists |
 | Day 16 | [day-16.md](day-16.md) | By default, LangGraph keeps only the last write |
 | Day 17 | [day-17.md](day-17.md) | The conditional edge that replaces your if |
-| Day 18 | coming | Cycles are the point: the thing chains cannot do |
+| Day 18 | [day-18.md](day-18.md) | The loop needs a limit the model does not control |
 | Day 19 | coming | How an agent survives a crash four thousand files in |
 | Day 20 | coming | Interrupt, inspect, resume: keeping a human in the loop |
 | Day 21 | coming | The whole explorer, rebuilt as a graph with an approval gate |
