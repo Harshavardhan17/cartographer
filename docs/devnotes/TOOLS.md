@@ -12,7 +12,7 @@ unfamiliar, or when you want to remember what a flag you typed last week actuall
 **The terminal:** [shell](#shell) · [files](#files) · [grep](#grep) · [diff](#diff)
 **The model and the protocol:** [openrouter](#openrouter) · [mcp-inspector](#mcp-inspector) · [claude](#claude)
 **What you build:** [cartographer](#cartographer)
-**Libraries the project depends on:** [httpx](#httpx) · [mcp-sdk](#mcp-sdk) · [langgraph](#langgraph) · [sqlite](#sqlite) · [sqlite-vec](#sqlite-vec) · [model2vec](#model2vec) · [opentelemetry](#opentelemetry)
+**Libraries the project depends on:** [httpx](#httpx) · [mcp-sdk](#mcp-sdk) · [langgraph](#langgraph) · [sqlite](#sqlite) · [model2vec](#model2vec) · [opentelemetry](#opentelemetry)
 
 A note on reading commands. Text after `#` on a command line is a comment for you; the shell
 ignores it. `"$CARTOGRAPHER_TARGET"` is the path of your pinned clone of click (set up on
@@ -421,26 +421,14 @@ First appears: Day 19.
 
 ---
 
-<a id="vector-search"></a><a id="embeddings"></a>
-
-## sqlite-vec
-
-sqlite-vec is a SQLite extension that adds vector search: store a list of numbers for each piece
-of code and ask for the nearest ones. It is what lets the agent search a repository by meaning
-rather than by exact words.
-
-Installed with `uv add sqlite-vec model2vec`. First appears: Day 23.
-
----
-
 <a id="embedder"></a>
 
 ## model2vec
 
 model2vec is a small, fast library that turns text into **embeddings**, the lists of numbers
-that sqlite-vec searches. It runs on your machine, so building the index costs nothing per call.
+that a search by meaning compares. It runs on your machine, so building the index costs nothing per call.
 
-Installed with `uv add sqlite-vec model2vec`. First appears: Day 23.
+Installed with `uv add "model2vec==0.13.0"`. First appears: Day 23.
 
 ---
 

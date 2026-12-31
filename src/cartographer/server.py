@@ -12,7 +12,6 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
 from cartographer import checkpoints, graph, mrtr, revisions, tools, trust
-from cartographer.budget import source_files
 from cartographer.records import InvalidReport
 from cartographer.state import Scan
 
@@ -46,11 +45,6 @@ def attempt[Result](
     except REFUSALS as error:
         message = str(error).replace("with read_file", "with read_repo_file")
         raise refusal(message) from error
-
-
-def source_paths() -> list[str]:
-    found = (path.relative_to(tools.SANDBOX).as_posix() for path in source_files(tools.SANDBOX))
-    return sorted(path for path in found if tools.openable(path))
 
 
 @mcp.tool()
@@ -181,7 +175,7 @@ def index() -> str:
     """The repository this server is serving: its root, how many source files are under
     it, and a repo:// URI for each one.
     """
-    paths = source_paths()
+    paths = tools.source_paths()
     shown = paths[:MAX_INDEXED]
     omitted = len(paths) - len(shown)
     tail = "" if omitted == 0 else f"\n... and {omitted} more source files"
@@ -196,7 +190,7 @@ def repository_outline() -> str:
     attachment.
     """
     sections: list[str] = []
-    for path in source_paths():
+    for path in tools.source_paths():
         if pathlib.Path(path).suffix not in tools.PYTHON_SUFFIXES:
             continue
         if len(sections) >= MAX_OUTLINED:

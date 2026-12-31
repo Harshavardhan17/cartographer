@@ -46,6 +46,20 @@ def private_database(database: pathlib.Path) -> Iterator[sqlite3.Connection]:
 
 
 @contextlib.contextmanager
+def private_tables(database: pathlib.Path, schema: str) -> Iterator[sqlite3.Connection]:
+    """One transaction on tables that can be built again."""
+    with private_database(database) as connection:
+        try:
+            connection.executescript(schema)
+            with connection:
+                yield connection
+        except sqlite3.Error as error:
+            raise CheckpointError(
+                f"{database.absolute()} cannot be used ({error}). It is safe to delete that file"
+            ) from error
+
+
+@contextlib.contextmanager
 def durable_saver(database: pathlib.Path) -> Iterator[SqliteSaver]:
     with private_database(database) as connection:
         serde = JsonPlusSerializer(allowed_msgpack_modules=SAVED_TYPES)

@@ -1,4 +1,5 @@
 import ast
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
@@ -36,18 +37,23 @@ def bound_names(node: ast.stmt) -> list[str]:
     return []
 
 
-def index(source: str) -> list[Span]:
-    spans: list[Span] = []
-    for node in ast.parse(source).body:
+def definitions(tree: ast.Module) -> Iterator[tuple[Definition, str]]:
+    for node in tree.body:
         found = definition(node)
-        if found is not None:
-            spans.append(span_of(found, found.name))
-            if isinstance(found, ast.ClassDef):
-                for child in found.body:
-                    member = definition(child)
-                    if member is not None:
-                        spans.append(span_of(member, f"{found.name}.{member.name}"))
+        if found is None:
             continue
+        yield found, found.name
+        if isinstance(found, ast.ClassDef):
+            for child in found.body:
+                member = definition(child)
+                if member is not None:
+                    yield member, f"{found.name}.{member.name}"
+
+
+def index(source: str) -> list[Span]:
+    tree = ast.parse(source)
+    spans = [span_of(node, name) for node, name in definitions(tree)]
+    for node in tree.body:
         end = node.end_lineno or node.lineno
         spans += [
             Span(name=name, kind="constant", start=node.lineno, end=end)

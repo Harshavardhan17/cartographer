@@ -1,15 +1,19 @@
+import hashlib
 import json
 import os
 import pathlib
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
 from cartographer import symbols, trust
-from cartographer.budget import SKIP_DIRECTORIES
+from cartographer.budget import SKIP_DIRECTORIES, source_files
 from cartographer.records import json_object
 
 MAX_LINES = 400
 MAX_MATCHES = 200
+MAX_HITS = 50
+MAX_HIT_WIDTH = 200
 PYTHON_SUFFIXES = {".py", ".pyi"}
 
 SANDBOX = pathlib.Path(os.environ.get("CARTOGRAPHER_ROOT", ".")).resolve()
@@ -49,6 +53,19 @@ def openable(path: str) -> bool:
     except ToolError:
         return False
     return True
+
+
+def fingerprint(path: str) -> str:
+    """The content of a file the reader may open now, or nothing at all."""
+    try:
+        return hashlib.sha256(resolve(path).read_bytes()).hexdigest()
+    except (ToolError, OSError):
+        return ""
+
+
+def source_paths() -> list[str]:
+    found = (path.relative_to(SANDBOX).as_posix() for path in source_files(SANDBOX))
+    return sorted(path for path in found if openable(path))
 
 
 def list_files(pattern: str = "*.py") -> str:
@@ -122,6 +139,35 @@ def read_symbol(path: str, name: str) -> str:
         )
     header = f"{path} {span.kind} {span.name} lines {span.start}-{span.end}"
     return f"{header}\n{symbols.numbered(source, span.start, span.end)}"
+
+
+def search_text(text: str, folder: str = "") -> str:
+    if not text.strip() or "\n" in text:
+        raise ToolError("text must be one line that is not empty")
+    under = folder.strip("/")
+    hits = [
+        (path, number, line.strip()[:MAX_HIT_WIDTH])
+        for path in source_paths()
+        if not under or path.startswith(f"{under}/")
+        for number, line in enumerate(resolve(path).read_text(errors="replace").splitlines(), 1)
+        if text in line
+    ]
+    where = f" under {under}/" if under else ""
+    if not hits:
+        return f"no line{where} contains exactly that text; upper and lower case matter"
+    header = f"{len(hits)} lines in {len({path for path, _, _ in hits})} files{where}"
+    if len(hits) > MAX_HITS:
+        folders = Counter(path.partition("/")[0] for path, _, _ in hits)
+        counted = ", ".join(f"{name} {count}" for name, count in sorted(folders.items()))
+        header += f" ({counted}). These are the first {MAX_HITS}; pass a folder to see the rest"
+    shown = "\n".join(f"{path}:{number}: {line}" for path, number, line in hits[:MAX_HITS])
+    return f"{header}\n{trust.quoted(shown)}"
+
+
+def search_code(query: str) -> str:
+    from cartographer import index
+
+    return index.search_code(query)
 
 
 def function_tool(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:
@@ -234,7 +280,48 @@ SYMBOL_TOOLS: list[dict[str, Any]] = [
 ]
 
 
-TOOLSETS: dict[str, list[dict[str, Any]]] = {"coarse": COARSE_TOOLS, "symbol": SYMBOL_TOOLS}
+SEARCH_TOOLS: list[dict[str, Any]] = [
+    *SYMBOL_TOOLS,
+    function_tool(
+        "search_text",
+        "Find every line that contains an exact piece of text, with its file and line "
+        "number. Use this when you know a name or a phrase: 'echo(' finds where echo is "
+        "called, 'def echo' where it is defined. It also finds comments, strings and longer "
+        "names that contain the text. When you do not know the name, use search_code. "
+        "Returns at most 50 lines.",
+        {
+            "text": {
+                "type": "string",
+                "description": "The text as it is written in the code, such as 'raise UsageError'.",
+            },
+            "folder": {
+                "type": "string",
+                "description": "Only look under this folder, such as 'src'. Empty for everywhere.",
+            },
+        },
+    ),
+    function_tool(
+        "search_code",
+        "Find Python functions, classes and methods by what they do, when you do not know "
+        "their names. Compares your words with each name, signature and docstring, not with "
+        "the code inside. Returns the 8 closest with their lines, and always returns some, so "
+        "read one with read_symbol before you use it. When you know a name, or want its "
+        "callers, use search_text.",
+        {
+            "query": {
+                "type": "string",
+                "description": "What the code does, such as 'ask the user for a password'.",
+            }
+        },
+    ),
+]
+
+
+TOOLSETS: dict[str, list[dict[str, Any]]] = {
+    "coarse": COARSE_TOOLS,
+    "symbol": SYMBOL_TOOLS,
+    "search": SEARCH_TOOLS,
+}
 
 
 def toolset(name: str) -> list[dict[str, Any]]:
@@ -250,6 +337,8 @@ HANDLERS: dict[str, Callable[..., str]] = {
     "outline": outline,
     "read_symbol": read_symbol,
     "read_file": read_file,
+    "search_text": search_text,
+    "search_code": search_code,
 }
 
 

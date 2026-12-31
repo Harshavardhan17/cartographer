@@ -27,6 +27,7 @@ toolset does not advertise, so a comparison run cannot leak.
 |---|---|---|
 | `coarse` | `list_files`, `read_file` | the baseline: whole slices of whole files |
 | `symbol` | `list_files`, `outline`, `read_symbol`, `read_file` | the default |
+| `search` | the four above, `search_text`, `search_code` | see `docs/retrieval.md` |
 
 ## Measured
 

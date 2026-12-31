@@ -1,12 +1,10 @@
 import contextlib
-import hashlib
 import json
 import pathlib
 import re
 import sqlite3
 import sys
 import textwrap
-from collections.abc import Iterator
 
 from cartographer import checkpoints, tools, trust
 from cartographer.records import Finding, RepoMap
@@ -34,26 +32,8 @@ CONCLUDED = """A person approved an earlier map with the claims below. The files
 not changed since. They are claims, not facts: check each one you use."""
 
 
-@contextlib.contextmanager
-def opened() -> Iterator[sqlite3.Connection]:
-    with checkpoints.private_database(DATABASE) as connection:
-        try:
-            connection.executescript(SCHEMA)
-            with connection:
-                yield connection
-        except sqlite3.Error as error:
-            raise checkpoints.CheckpointError(
-                f"the memory in {DATABASE.absolute()} cannot be used ({error}). "
-                f"It is safe to delete that file"
-            ) from error
-
-
-def fingerprint(path: str) -> str:
-    """The content of a file the reader may open now, or nothing at all."""
-    try:
-        return hashlib.sha256(tools.resolve(path).read_bytes()).hexdigest()
-    except (tools.ToolError, OSError):
-        return ""
+def opened() -> contextlib.AbstractContextManager[sqlite3.Connection]:
+    return checkpoints.private_tables(DATABASE, SCHEMA)
 
 
 def fingerprints(paths: list[str], since: float) -> dict[str, str]:
@@ -61,7 +41,7 @@ def fingerprints(paths: list[str], since: float) -> dict[str, str]:
     return {
         path: print_
         for path in paths
-        if (print_ := fingerprint(path)) and tools.resolve(path).stat().st_mtime < since
+        if (print_ := tools.fingerprint(path)) and tools.resolve(path).stat().st_mtime < since
     }
 
 
@@ -135,12 +115,12 @@ def recall(root: pathlib.Path) -> str:
     read = [
         line(f"{path}: {', '.join(json.loads(parts))}")
         for path, print_, parts in visits
-        if print_ and print_ == fingerprint(path)
+        if print_ and print_ == tools.fingerprint(path)
     ]
     claims = [
         line(f"{claim} [{confidence} confidence, evidence {evidence}, approved for {made_at}]")
         for claim, evidence, confidence, made_at, files in conclusions
-        if all(print_ == fingerprint(path) for path, print_ in json.loads(files).items())
+        if all(print_ == tools.fingerprint(path) for path, print_ in json.loads(files).items())
     ]
     left_out = len(visits) + len(conclusions) - len(read) - len(claims)
     print(

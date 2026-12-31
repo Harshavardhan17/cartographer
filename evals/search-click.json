@@ -1,0 +1,174 @@
+{
+  "repository": "pallets/click",
+  "commit": "8b19813f2bfca99f1018a587a8cf54fc959f2e5d",
+  "questions": [
+    {
+      "kind": "meaning",
+      "question": "ask the user a question and wait for the answer",
+      "text": "answer",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/termui.py::prompt",
+        "src/click/termui.py::confirm"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "show how far a long loop has got",
+      "text": "loop",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/termui.py::progressbar",
+        "src/click/_termui_impl.py::ProgressBar",
+        "src/click/_termui_impl.py::ProgressBar.render_progress"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "break long help text into lines that fit the terminal",
+      "text": "fit",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/formatting.py::wrap_text",
+        "src/click/_textwrap.py::TextWrapper",
+        "src/click/_textwrap.py::TextWrapper._wrap_chunks"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "check that a number is between a smallest and a largest value",
+      "text": "between",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/types.py::_NumberRangeBase",
+        "src/click/types.py::_NumberRangeBase.convert",
+        "src/click/types.py::IntRange",
+        "src/click/types.py::FloatRange"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "suggest similar names when the user mistypes an option",
+      "text": "similar",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/exceptions.py::NoSuchOption",
+        "src/click/exceptions.py::NoSuchOption.format_message",
+        "src/click/exceptions.py::_format_possibilities"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "let the user write text in their own editor and get it back",
+      "text": "editor",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/termui.py::edit",
+        "src/click/_termui_impl.py::Editor",
+        "src/click/_termui_impl.py::Editor.edit",
+        "src/click/_termui_impl.py::Editor.edit_files"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "hide what is typed when asking for a secret",
+      "text": "secret",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/termui.py::hidden_prompt_func",
+        "src/click/termui.py::_mask_hidden_input",
+        "src/click/termui.py::prompt",
+        "src/click/decorators.py::password_option"
+      ]
+    },
+    {
+      "kind": "meaning",
+      "question": "remove colors from output that does not go to a terminal",
+      "text": "color",
+      "folder": "",
+      "need": "one",
+      "right": [
+        "src/click/_compat.py::strip_ansi",
+        "src/click/_compat.py::should_strip_ansi",
+        "src/click/termui.py::unstyle"
+      ]
+    },
+    {
+      "kind": "name",
+      "question": "which functions in src call echo",
+      "text": "echo(",
+      "folder": "src",
+      "need": "all",
+      "right": [
+        "src/click/_termui_impl.py::ProgressBar.render_progress",
+        "src/click/core.py::Command.invoke",
+        "src/click/core.py::Command.main",
+        "src/click/core.py::Parameter.handle_parse_result",
+        "src/click/decorators.py::custom_version_option",
+        "src/click/decorators.py::help_option",
+        "src/click/decorators.py::version_option",
+        "src/click/exceptions.py::ClickException.show",
+        "src/click/exceptions.py::NoArgsIsHelpError.show",
+        "src/click/exceptions.py::UsageError.show",
+        "src/click/shell_completion.py::BashComplete._check_version",
+        "src/click/shell_completion.py::shell_complete",
+        "src/click/termui.py::clear",
+        "src/click/termui.py::confirm",
+        "src/click/termui.py::pause",
+        "src/click/termui.py::prompt",
+        "src/click/termui.py::secho"
+      ]
+    },
+    {
+      "kind": "name",
+      "question": "where in src is UsageError raised",
+      "text": "raise UsageError",
+      "folder": "src",
+      "need": "all",
+      "right": [
+        "src/click/core.py::Context.fail"
+      ]
+    },
+    {
+      "kind": "name",
+      "question": "which functions in src call make_context",
+      "text": "make_context(",
+      "folder": "src",
+      "need": "all",
+      "right": [
+        "src/click/core.py::Command.main",
+        "src/click/core.py::Group.invoke",
+        "src/click/shell_completion.py::_resolve_context"
+      ]
+    },
+    {
+      "kind": "name",
+      "question": "which functions in src use environment variables through environ",
+      "text": "environ",
+      "folder": "src",
+      "need": "all",
+      "right": [
+        "src/click/_termui_impl.py::Editor.edit_files",
+        "src/click/_termui_impl.py::Editor.get_editor",
+        "src/click/_termui_impl.py::_pager_contextmanager",
+        "src/click/_termui_impl.py::_pipepager",
+        "src/click/core.py::Command._main_shell_completion",
+        "src/click/core.py::Option.resolve_envvar_value",
+        "src/click/core.py::Parameter.resolve_envvar_value",
+        "src/click/shell_completion.py::BashComplete.get_completion_args",
+        "src/click/shell_completion.py::FishComplete.get_completion_args",
+        "src/click/shell_completion.py::PowerShellComplete.get_completion_args",
+        "src/click/shell_completion.py::ZshComplete.get_completion_args",
+        "src/click/testing.py::CliRunner.isolation",
+        "src/click/utils.py::get_app_dir"
+      ]
+    }
+  ]
+}

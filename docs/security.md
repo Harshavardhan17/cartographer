@@ -104,3 +104,6 @@ With the real server over stdio, on a throwaway repository holding fake secrets.
 
 Memory gives repository text a second way into a prompt, in a later scan. It passes the same root and file checks, and comes
 back inside a fence. See `docs/memory.md`.
+
+Search results are the same kind of text. `search_text` and `search_code` look only at files that `read_file` may open, and
+fence what they find. See `docs/retrieval.md`.

@@ -77,3 +77,8 @@ def marker() -> str:
 
 def fence(label: str, body: str) -> str:
     return f"<<{label}>>\n{body}\n<</{label}>>"
+
+
+def quoted(body: str) -> str:
+    label = marker()
+    return f"{PREAMBLE.format(marker=label)}\n{fence(label, body)}"
