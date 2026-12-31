@@ -11,7 +11,7 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import checkpoints, graph, mrtr, revisions, tools, trust
+from cartographer import checkpoints, graph, mrtr, revisions, spending, tools, trust
 from cartographer.records import InvalidReport
 from cartographer.state import Scan
 
@@ -31,6 +31,7 @@ REFUSALS = (
     InvalidReport,
     graph.ScanError,
     checkpoints.CheckpointError,
+    spending.SpendingError,
     httpx.HTTPError,
 )
 

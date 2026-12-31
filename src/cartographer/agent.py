@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from cartographer import tracing
+from cartographer import spending, tracing
 from cartographer.budget import METER
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -22,7 +22,8 @@ from cartographer.tools import TOOL_SCHEMAS
 Message = dict[str, Any]
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL = os.environ.get("CARTOGRAPHER_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+MODEL = spending.named("CARTOGRAPHER_MODEL", spending.OUR_MODEL)
+EXPLORE_MODEL = spending.named("CARTOGRAPHER_EXPLORE_MODEL", MODEL)
 TRANSCRIPT = pathlib.Path("transcript.json")
 
 SYSTEM = """You are mapping a repository you have never seen, one file at a time.
@@ -49,14 +50,27 @@ not get to.
 """
 
 
+def explained(response: httpx.Response, model: str) -> None:
+    """An error status, with the reason that the provider gave. It is easy to lose."""
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        said = " ".join(response.text.split())[:400] or "no reason given"
+        raise httpx.HTTPStatusError(
+            f"{response.status_code} for {model}: {said}", request=error.request, response=response
+        ) from None
+
+
 def post(
     messages: list[Message],
     max_tokens: int | None = None,
     response_format: dict[str, Any] | None = None,
     tools: list[dict[str, Any]] | None = None,
     tool_choice: str = "auto",
+    model: str | None = None,
 ) -> dict[str, Any]:
-    payload: dict[str, Any] = {"model": MODEL, "messages": messages}
+    chosen = MODEL if model is None else model
+    payload: dict[str, Any] = {"model": chosen, "messages": messages}
     payload.update(SAMPLING.payload())
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
@@ -65,17 +79,20 @@ def post(
     if tools is not None:
         payload["tools"] = tools
         payload["tool_choice"] = tool_choice
-    with tracing.model_call(MODEL, len(messages)) as current:
+    reserved = spending.WALLET.reserve(chosen, payload)
+    with tracing.model_call(chosen, len(messages)) as current:
         response = httpx.post(
             OPENROUTER_URL,
             headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
             json=payload,
             timeout=120.0,
         )
-        response.raise_for_status()
+        explained(response, chosen)
         body: dict[str, Any] = response.json()
-        METER.record(body.get("usage") or {})
+        usage = body.get("usage") or {}
+        METER.record(usage, str(body.get("model") or chosen))
         tracing.used(current, body)
+    spending.WALLET.settle(chosen, reserved, usage)
     return body
 
 
@@ -121,7 +138,7 @@ def explore(task: str, max_turns: int = 12) -> list[Message]:
         {"role": "user", "content": task},
     ]
     for number in range(1, max_turns + 1):
-        body = post(messages, tools=TOOL_SCHEMAS)
+        body = post(messages, tools=TOOL_SCHEMAS, model=EXPLORE_MODEL)
         reply: Message = body["choices"][0]["message"]
         calls = reply.get("tool_calls") or []
 
@@ -143,7 +160,7 @@ def explore(task: str, max_turns: int = 12) -> list[Message]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
     messages.append({"role": "user", "content": OUT_OF_TURNS})
-    body = post(messages, tools=TOOL_SCHEMAS, tool_choice="none")
+    body = post(messages, tools=TOOL_SCHEMAS, tool_choice="none", model=EXPLORE_MODEL)
     messages.append(
         {"role": "assistant", "content": body["choices"][0]["message"].get("content") or ""}
     )

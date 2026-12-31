@@ -136,6 +136,7 @@ def test_explore_stops_at_the_turn_limit_and_still_answers(
         response_format: dict[str, object] | None = None,
         tools: list[dict[str, object]] | None = None,
         tool_choice: str = "auto",
+        model: str | None = None,
     ) -> dict[str, object]:
         choices.append(tool_choice)
         return final_turn if tool_choice == "none" else tool_turn

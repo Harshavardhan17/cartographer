@@ -5,7 +5,7 @@ import sys
 from dataclasses import asdict
 
 from cartographer import tools, trust
-from cartographer.agent import Message, post
+from cartographer.agent import EXPLORE_MODEL, MODEL, Message, post
 from cartographer.budget import METER, measure
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -144,6 +144,7 @@ def header(root: pathlib.Path) -> None:
     print(f"repository {root}", file=sys.stderr)
     print(f"size       {files} source files, {characters} characters", file=sys.stderr)
     print(f"config     {SAMPLING}", file=sys.stderr)
+    print(f"models     explore {EXPLORE_MODEL}, map {MODEL}", file=sys.stderr)
     print(f"toolset    {', '.join(tools.advertised())}", file=sys.stderr)
 
 

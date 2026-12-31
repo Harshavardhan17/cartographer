@@ -14,7 +14,17 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
-from cartographer import agent, checkpoints, imports, mapper, memory, revisions, tools, tracing
+from cartographer import (
+    agent,
+    checkpoints,
+    imports,
+    mapper,
+    memory,
+    revisions,
+    spending,
+    tools,
+    tracing,
+)
 from cartographer.budget import METER
 from cartographer.records import RepoMap
 from cartographer.state import Part, Scan, open_questions, parts_read, start, union
@@ -203,6 +213,14 @@ class ScanError(Exception):
     pass
 
 
+REFUSALS = (
+    ScanError,
+    checkpoints.CheckpointError,
+    revisions.RevisionError,
+    spending.SpendingError,
+)
+
+
 @contextlib.contextmanager
 def saved_scan(
     root: pathlib.Path, at_once: int = 1
@@ -299,7 +317,7 @@ def main() -> None:
     try:
         with traced:
             run(chosen.root, chosen)
-    except (ScanError, checkpoints.CheckpointError, revisions.RevisionError) as error:
+    except REFUSALS as error:
         sys.exit(str(error))
 
 

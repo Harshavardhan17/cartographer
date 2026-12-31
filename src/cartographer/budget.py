@@ -1,9 +1,9 @@
-import os
 import pathlib
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 SOURCE_SUFFIXES = {".py", ".pyi", ".md", ".rst", ".toml", ".cfg", ".ini", ".yaml", ".yml"}
 SKIP_DIRECTORIES = {
@@ -42,38 +42,39 @@ def chars_per_token(count: Callable[[str], int], small: str, large: str) -> floa
 
 
 @dataclass
-class Meter:
-    input_per_million: float = 0.0
-    output_per_million: float = 0.0
+class Spend:
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
-
-    def record(self, usage: dict[str, int]) -> None:
-        with COUNTING:
-            self.calls += 1
-            self.input_tokens += usage.get("prompt_tokens", 0)
-            self.output_tokens += usage.get("completion_tokens", 0)
-
-    @property
-    def dollars(self) -> float:
-        billed = (
-            self.input_tokens * self.input_per_million
-            + self.output_tokens * self.output_per_million
-        )
-        return billed / 1_000_000
+    cost: float = 0.0
 
     def __str__(self) -> str:
         return (
             f"{self.calls} calls  in {self.input_tokens}  "
-            f"out {self.output_tokens}  ${self.dollars:.4f}"
+            f"out {self.output_tokens}  ${self.cost:.4f}"
         )
 
 
-METER = Meter(
-    input_per_million=float(os.environ.get("CARTOGRAPHER_INPUT_PER_MTOK", "0")),
-    output_per_million=float(os.environ.get("CARTOGRAPHER_OUTPUT_PER_MTOK", "0")),
-)
+@dataclass
+class Meter(Spend):
+    """What the answers reported, in all and for each model that answered."""
+
+    by_model: dict[str, Spend] = field(default_factory=dict)
+
+    def record(self, usage: dict[str, Any], model: str = "unknown") -> None:
+        with COUNTING:
+            for spend in (self, self.by_model.setdefault(model, Spend())):
+                spend.calls += 1
+                spend.input_tokens += usage.get("prompt_tokens") or 0
+                spend.output_tokens += usage.get("completion_tokens") or 0
+                spend.cost += usage.get("cost") or 0.0
+
+    def __str__(self) -> str:
+        models = [f"{spend}  {model}" for model, spend in sorted(self.by_model.items())]
+        return "\n        ".join([super().__str__(), *(models if len(models) > 1 else [])])
+
+
+METER = Meter()
 
 
 def main() -> None:
