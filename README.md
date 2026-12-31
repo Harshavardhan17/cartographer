@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 13. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server and use from an editor are still to be tried. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 14. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -34,7 +34,7 @@ which tool-calling models are free today rather than trusting a model id in a RE
 ## Use it from your editor
 
 cartographer ships an MCP server, so an MCP client such as an editor can read a repository
-through it. It has been tested with this project's own client, not yet from an editor.
+through it. It has been tested with this project's own client. No editor has been tried.
 
     uv pip install -e ".[dev]"
     claude mcp add --env CARTOGRAPHER_ROOT=/path/to/the/repository --transport stdio \
@@ -49,6 +49,16 @@ prompts. Only `map_repo` needs `OPENROUTER_API_KEY`; everything else reads the d
 `--env CARTOGRAPHER_ALLOWED_ROOTS=/path/one:/path/two` when you register the server.
 
 Protocol notes, including what the 2026-07-28 revision changed, are in `docs/mcp.md`.
+
+## Ask it a question
+
+    export CARTOGRAPHER_ROOT=/path/to/the/repository
+    uv run python -m cartographer.client "where would I add a new parameter type"
+
+It reaches the repository only through the MCP server, offers the four cheap tools, and prints
+each tool call on stderr. It needs `OPENROUTER_API_KEY`. `docs/week-two.md` holds five test
+questions, an answer key written before they were asked, and the results of one run: one
+answer right, three partly right, one wrong.
 
 ## What it does
 
@@ -87,6 +97,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 9. Every reply is capped at 2048 output tokens unless you raise
    `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
    without warning, and a long map fails as invalid JSON.
+10. Control flow is a straight line: explore, digest, synthesise. It cannot go back for more
+    context on a file it did not understand. With entries 2 and 6, that is one problem seen
+    three ways.
 
 ## Dev notes
 

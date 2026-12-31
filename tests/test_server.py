@@ -98,15 +98,6 @@ def answered(root: pathlib.Path, max_turns: int = 6, commit: str = "HEAD") -> di
 
 
 @pytest.fixture
-def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "app.py").write_text(APP)
-    (tmp_path / "README.md").write_text("# hello\n")
-    monkeypatch.setattr(tools, "SANDBOX", tmp_path.resolve())
-    return tmp_path
-
-
-@pytest.fixture
 def stub_mapper(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> list[tuple[pathlib.Path, int]]:

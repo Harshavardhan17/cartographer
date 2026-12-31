@@ -4,6 +4,8 @@ from collections.abc import Callable
 
 import pytest
 
+from cartographer import tools
+
 APP = 'VALUE = 1\n\n\ndef greet(name: str) -> str:\n    return f"hello {name}"\n'
 
 
@@ -34,3 +36,12 @@ def add_commit(checkout: pathlib.Path) -> Callable[[str], None]:
         git(checkout, "commit", "-qm", f"add {name}")
 
     return make
+
+
+@pytest.fixture
+def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "app.py").write_text(APP)
+    (tmp_path / "README.md").write_text("# hello\n")
+    monkeypatch.setattr(tools, "SANDBOX", tmp_path.resolve())
+    return tmp_path

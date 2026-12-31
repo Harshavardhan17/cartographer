@@ -119,5 +119,4 @@ Raw JSON-RPC over stdio, `mcp` 2.4.1, 31 December 2026:
 
 ## Asked from an editor
 
-
-Not done yet.
+No editor has been tried yet. The only clients that have used this server are the project's own.
