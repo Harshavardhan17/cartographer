@@ -36,7 +36,8 @@ and that is the difference between them.
   repository root is process state, set before startup.
 - `cartographer://index` and `cartographer://outline` are both bounded, at
   `MAX_INDEXED` and `MAX_OUTLINED`, because the reader pays for all of it.
-  `repo://{path}` has no size cap yet.
+  `repo://{path}` refuses files over 400,000 bytes, and the kinds of file `docs/security.md` lists.
+  The index lists only files that open: 130 for click, where the count below was 142.
 
 ## Observed with the installed SDK
 

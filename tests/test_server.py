@@ -10,7 +10,7 @@ import pytest
 from conftest import APP
 from mcp import Client, MCPError
 
-from cartographer import agent, probe, revisions, server, tools
+from cartographer import agent, probe, revisions, server, tools, trust
 from cartographer.records import Finding, RepoMap, Symbol
 
 SAMPLE_MAP = RepoMap(
@@ -119,6 +119,7 @@ def stub_mapper(
 
     monkeypatch.setattr(tools, "SANDBOX", tmp_path.resolve())
     monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
+    monkeypatch.setenv(trust.ROOTS_VARIABLE, str(tmp_path.resolve()))
     monkeypatch.setattr(server.mapper, "map_repo", fake_map_repo)
     return calls
 
@@ -355,6 +356,7 @@ def test_a_provider_failure_is_readable_and_leaves_the_served_root_alone(
         raise httpx.HTTPError("429 Too Many Requests")
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(server, "SERVING", checkout.resolve())
     monkeypatch.setattr(agent, "post", refused)
 
     result = call("map_repo", answered(checkout))
@@ -519,3 +521,61 @@ def test_the_onboarding_prompt_routes_to_the_cheap_path_first() -> None:
     assert "cartographer://outline" in text
     assert "read_python_symbol" in text
     assert "Do not call map_repo" in text
+
+
+@pytest.fixture
+def only_the_checkout(
+    monkeypatch: pytest.MonkeyPatch,
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    checkout: pathlib.Path,
+) -> list[tuple[pathlib.Path, int]]:
+    monkeypatch.delenv(trust.ROOTS_VARIABLE)
+    monkeypatch.setattr(server, "SERVING", checkout.resolve())
+    return stub_mapper
+
+
+def test_map_repo_refuses_a_root_the_launcher_did_not_allow(
+    only_the_checkout: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    result = call("map_repo", ask(checkout.parent))
+
+    assert probe.failed(result) is True
+    assert "not under a root this server may read" in probe.text_of(result)
+    assert only_the_checkout == []
+
+
+def test_a_refused_root_does_not_reveal_whether_it_exists(
+    only_the_checkout: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    absent = probe.text_of(call("map_repo", ask(checkout.parent / "absent")))
+    present = probe.text_of(call("map_repo", ask(checkout.parent)))
+
+    assert "not a directory" not in absent
+    assert absent.split(" is not under")[1] == present.split(" is not under")[1]
+
+
+def test_the_allowed_root_does_not_move_while_another_repository_is_being_mapped(
+    monkeypatch: pytest.MonkeyPatch,
+    only_the_checkout: list[tuple[pathlib.Path, int]],
+    checkout: pathlib.Path,
+    tmp_path: pathlib.Path,
+) -> None:
+    monkeypatch.setattr(tools, "SANDBOX", (tmp_path / "being-mapped").resolve())
+
+    result = call("map_repo", ask(checkout))
+
+    assert probe.text_of(result).startswith("input required:")
+
+
+def test_the_index_lists_only_files_the_reader_will_open(repo: pathlib.Path) -> None:
+    (repo / ".github").mkdir()
+    (repo / ".github" / "build.yml").write_text("on: push\n")
+    (repo / "outside.md").symlink_to("/etc/hosts")
+    (repo / "data.yaml").write_text("0" * (trust.MAX_BYTES + 1))
+
+    text = probe.text_of(read("cartographer://index"))
+
+    assert "source files 2" in text
+    assert "build.yml" not in text
+    assert "outside.md" not in text
+    assert "data.yaml" not in text

@@ -113,8 +113,9 @@ Raw JSON-RPC over stdio, `mcp` 2.4.1, 31 December 2026:
 - Launched by the SDK's own stdio client with a placeholder key set in the parent process, the
   server did not receive the key. `map_repo` said so, and the cheap tools worked.
 - Without `CARTOGRAPHER_ROOT`, the server serves the directory it was started in.
-- `map_repo` accepts any directory the process can read, and what the agent reads there is sent to
-  the model provider. This is not limited yet.
+- `map_repo` accepted any directory the process could read. It is now limited to the served root and
+  `CARTOGRAPHER_ALLOWED_ROOTS`; see `docs/security.md`. What the agent reads there is still sent to
+  the model provider.
 
 ## Asked from an editor
 

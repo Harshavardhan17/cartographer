@@ -10,7 +10,7 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import mapper, mrtr, revisions, tools
+from cartographer import mapper, mrtr, revisions, tools, trust
 from cartographer.budget import source_files
 from cartographer.records import InvalidReport
 
@@ -20,11 +20,13 @@ OUTLINE_URI = "cartographer://outline"
 MAX_INDEXED = 500
 MAX_OUTLINED = 200
 MAX_TURNS = 20
+SERVING = tools.SANDBOX
 MAPPING = threading.Lock()
 REFUSALS = (
     tools.ToolError,
     mrtr.StateError,
     revisions.RevisionError,
+    trust.TrustError,
     InvalidReport,
     httpx.HTTPError,
 )
@@ -32,9 +34,9 @@ REFUSALS = (
 mcp = MCPServer("cartographer")
 
 
-def attempt(
-    action: Callable[..., str], *arguments: object, refusal: type[Exception] = ToolError
-) -> str:
+def attempt[Result](
+    action: Callable[..., Result], *arguments: object, refusal: type[Exception] = ToolError
+) -> Result:
     try:
         return action(*arguments)
     except REFUSALS as error:
@@ -43,9 +45,8 @@ def attempt(
 
 
 def source_paths() -> list[str]:
-    return sorted(
-        path.relative_to(tools.SANDBOX).as_posix() for path in source_files(tools.SANDBOX)
-    )
+    found = (path.relative_to(tools.SANDBOX).as_posix() for path in source_files(tools.SANDBOX))
+    return sorted(path for path in found if tools.openable(path))
 
 
 @mcp.tool()
@@ -148,7 +149,7 @@ async def map_repo(root: str, max_turns: int, commit: str, request_state: str) -
             "OPENROUTER_API_KEY is not set in this server's environment. A server launched "
             "by an editor may not inherit your shell's exports."
         )
-    target = pathlib.Path(root).expanduser().resolve()
+    target = attempt(trust.permitted_root, pathlib.Path(root), SERVING)
     if not target.is_dir():
         raise ToolError(f"{root} is not a directory")
     budget = min(max(max_turns, 1), MAX_TURNS)

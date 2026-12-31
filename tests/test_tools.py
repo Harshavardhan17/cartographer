@@ -2,7 +2,7 @@ import pathlib
 
 import pytest
 
-from cartographer import tools
+from cartographer import tools, trust
 
 
 @pytest.fixture
@@ -110,3 +110,65 @@ def test_dispatch_refuses_a_tool_the_current_toolset_does_not_advertise(
 def test_an_unknown_toolset_name_fails_loudly() -> None:
     with pytest.raises(tools.ToolError, match="unknown toolset"):
         tools.toolset("symbolic")
+
+
+def test_git_internals_are_not_readable_even_inside_the_sandbox(repo: pathlib.Path) -> None:
+    (repo / ".git").mkdir()
+    (repo / ".git" / "config").write_text("[remote]\n  url = https://TOKEN@example.invalid\n")
+
+    result = tools.dispatch("read_file", '{"path": ".git/config", "start": 1, "end": 5}')
+
+    assert result.startswith("error:")
+    assert "dot-prefixed" in result
+    assert "TOKEN" not in result
+
+
+def test_an_env_file_is_refused_by_name_not_by_suffix(repo: pathlib.Path) -> None:
+    (repo / ".env").write_text("OPENROUTER_API_KEY=nope\n")
+
+    result = tools.dispatch("read_file", '{"path": ".env", "start": 1, "end": 5}')
+
+    assert result.startswith("error:")
+    assert "dot-prefixed" in result
+    assert "nope" not in result
+
+
+def test_a_symlink_with_a_friendly_name_still_hits_the_boundary(repo: pathlib.Path) -> None:
+    (repo / "notes.md").symlink_to("/etc/hosts")
+
+    result = tools.dispatch("read_file", '{"path": "notes.md", "start": 1, "end": 5}')
+
+    assert result.startswith("error:")
+    assert "outside the sandbox" in result
+
+
+def test_an_oversized_file_is_refused_before_it_is_read(repo: pathlib.Path) -> None:
+    (repo / "bundle.json").write_text("0" * (trust.MAX_BYTES + 1))
+
+    result = tools.dispatch("read_file", '{"path": "bundle.json", "start": 1, "end": 5}')
+
+    assert result.startswith("error:")
+    assert "byte cap" in result
+
+
+def test_a_symlink_to_a_secret_inside_the_repository_is_refused(repo: pathlib.Path) -> None:
+    (repo / ".env").write_text("TOKEN=fake\n")
+    (repo / "notes.md").symlink_to(repo / ".env")
+
+    result = tools.dispatch("read_file", '{"path": "notes.md", "start": 1, "end": 5}')
+
+    assert "dot-prefixed" in result
+    assert "fake" not in result
+
+
+def test_a_symlinked_directory_does_not_lead_outside(
+    repo: pathlib.Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "plan.md").write_text("not yours\n")
+    (repo / "docs").symlink_to(outside)
+
+    result = tools.dispatch("read_file", '{"path": "docs/plan.md", "start": 1, "end": 5}')
+
+    assert "outside the sandbox" in result
+    assert "not yours" not in result

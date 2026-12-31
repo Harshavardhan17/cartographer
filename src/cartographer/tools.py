@@ -4,7 +4,7 @@ import pathlib
 from collections.abc import Callable
 from typing import Any
 
-from cartographer import symbols
+from cartographer import symbols, trust
 from cartographer.budget import SKIP_DIRECTORIES
 from cartographer.records import json_object
 
@@ -30,7 +30,25 @@ def resolve(path: str) -> pathlib.Path:
         raise ToolError(f"{path} resolves outside the sandbox root {SANDBOX}")
     if not candidate.is_file():
         raise ToolError(f"{path} is not a readable file")
+    try:
+        trust.readable(candidate.relative_to(SANDBOX))
+    except trust.TrustError as error:
+        raise ToolError(str(error)) from error
+    size = candidate.stat().st_size
+    if size > trust.MAX_BYTES:
+        raise ToolError(
+            f"{path} is {size} bytes, over the {trust.MAX_BYTES} byte cap; this reader "
+            f"opens source files, not bundles or data dumps"
+        )
     return candidate
+
+
+def openable(path: str) -> bool:
+    try:
+        resolve(path)
+    except ToolError:
+        return False
+    return True
 
 
 def list_files(pattern: str = "*.py") -> str:

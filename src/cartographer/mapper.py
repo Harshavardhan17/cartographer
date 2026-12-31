@@ -3,7 +3,7 @@ import pathlib
 import sys
 from dataclasses import asdict
 
-from cartographer import tools
+from cartographer import tools, trust
 from cartographer.agent import Message, explore, post
 from cartographer.budget import METER, measure
 from cartographer.config import SAMPLING
@@ -28,7 +28,8 @@ Read enough to be specific about paths and line numbers.
 
 
 def evidence(messages: list[Message]) -> str:
-    lines: list[str] = []
+    label = trust.marker()
+    lines: list[str] = [trust.PREAMBLE.format(marker=label), ""]
     pending: dict[str, str] = {}
     for message in messages:
         if message["role"] == "assistant":
@@ -38,7 +39,7 @@ def evidence(messages: list[Message]) -> str:
                 pending[call["id"]] = f"{name}({arguments})"
         elif message["role"] == "tool":
             lines.append(f"--- {pending.get(message['tool_call_id'], 'tool result')} ---")
-            lines.append(str(message["content"]))
+            lines.append(trust.fence(label, str(message["content"])))
     summary = str(messages[-1].get("content") or "") if messages else ""
     if summary:
         lines.append("--- what the explorer concluded ---")

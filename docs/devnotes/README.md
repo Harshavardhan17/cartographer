@@ -97,7 +97,7 @@ runs.
 | Day 10 | [day-10.md](day-10.md) | Anatomy of an MCP server: tools, resources, prompts |
 | Day 11 | [day-11.md](day-11.md) | Build an MCP server you will actually keep using |
 | Day 12 | [day-12.md](day-12.md) | How an MCP server asks you a question now that it cannot call you |
-| Day 13 | coming | The confused deputy living inside your agent |
+| Day 13 | [day-13.md](day-13.md) | The confused deputy living inside your agent |
 | Day 14 | coming | My editor can now answer questions about a repo it has never indexed |
 | Day 15 | coming | Chains break. Graphs do not. Why LangGraph exists |
 | Day 16 | coming | State is the whole design. Everything else is plumbing |
