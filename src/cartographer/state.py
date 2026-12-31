@@ -39,6 +39,7 @@ class Scan(TypedDict):
     max_calls: int
     gated: bool
     commit: str
+    by_folder: bool
     transcript: Annotated[list[Message], operator.add]
     visited: Annotated[list[str], union]
     prints: Annotated[dict[str, str], same_or_nothing]
@@ -88,6 +89,13 @@ def open_questions(repo_map: RepoMap, visited: list[str]) -> list[str]:
     ]
 
 
+class Part(Scan):
+    """What one of several agents is given: the scan, and the files it may open."""
+
+    files: list[str]
+    count: int
+
+
 def start(
     root: pathlib.Path,
     max_turns: int,
@@ -95,6 +103,7 @@ def start(
     max_calls: int = 24,
     gated: bool = False,
     commit: str = "",
+    by_folder: bool = False,
 ) -> Scan:
     return {
         "root": str(root.resolve()),
@@ -103,6 +112,7 @@ def start(
         "max_calls": max_calls,
         "gated": gated,
         "commit": commit,
+        "by_folder": by_folder,
         "transcript": [],
         "visited": [],
         "prints": {},

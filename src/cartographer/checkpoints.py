@@ -25,8 +25,12 @@ def thread_name(root: pathlib.Path) -> str:
     return f"{root.name}-{fingerprint}"
 
 
-def run_config(thread: str, recursion_limit: int) -> RunnableConfig:
-    return {"configurable": {"thread_id": thread}, "recursion_limit": recursion_limit}
+def run_config(thread: str, recursion_limit: int, at_once: int = 1) -> RunnableConfig:
+    return {
+        "configurable": {"thread_id": thread},
+        "recursion_limit": recursion_limit,
+        "max_concurrency": at_once,
+    }
 
 
 @contextlib.contextmanager

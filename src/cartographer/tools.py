@@ -1,9 +1,11 @@
+import contextlib
 import hashlib
 import json
 import os
 import pathlib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from typing import Any
 
 from cartographer import symbols, trust
@@ -28,6 +30,19 @@ def set_sandbox(root: pathlib.Path) -> None:
     SANDBOX = root.resolve()
 
 
+PART: ContextVar[frozenset[str] | None] = ContextVar("PART", default=None)
+
+
+@contextlib.contextmanager
+def only(part: list[str] | None) -> Iterator[None]:
+    """Let this agent open these files and no others. Each thread has its own setting."""
+    before = PART.set(None if part is None else frozenset(part))
+    try:
+        yield
+    finally:
+        PART.reset(before)
+
+
 def resolve(path: str) -> pathlib.Path:
     candidate = (SANDBOX / path).resolve()
     if candidate != SANDBOX and SANDBOX not in candidate.parents:
@@ -38,6 +53,9 @@ def resolve(path: str) -> pathlib.Path:
         trust.readable(candidate.relative_to(SANDBOX))
     except trust.TrustError as error:
         raise ToolError(str(error)) from error
+    part = PART.get()
+    if part is not None and candidate.relative_to(SANDBOX).as_posix() not in part:
+        raise ToolError(f"{path} belongs to another agent; you cannot open it")
     size = candidate.stat().st_size
     if size > trust.MAX_BYTES:
         raise ToolError(

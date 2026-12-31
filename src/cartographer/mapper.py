@@ -27,6 +27,15 @@ from an entry point to the work, and where a first change would most likely go.
 Read enough to be specific about paths and line numbers.
 """
 
+PART = """You are one of {count} agents that share this repository. You can open only the files
+below. The others are being read by agents you cannot talk to.
+
+Describe what your files do, with paths and line numbers. Where something your files
+use is defined in a file you cannot open, name it and say that you did not see it.
+
+{paths}
+"""
+
 FOLLOW_UP = """A map of this repository names the symbols below, but nobody opened the files
 they are in. Check them.
 
@@ -71,6 +80,13 @@ def evidence(messages: list[Message]) -> str:
         lines.append("--- what the explorer concluded ---")
         lines.append(summary)
     return "\n".join(lines)
+
+
+def evidence_of_each(messages: list[Message]) -> str:
+    """The same for several explorations in a row, with what each one concluded."""
+    starts = [number for number, message in enumerate(messages) if message["role"] == "system"]
+    ends = [*starts[1:], len(messages)]
+    return "\n\n".join(evidence(messages[start:end]) for start, end in zip(starts, ends))
 
 
 def synthesise(repository: str, digest: str, attempts: int = 3) -> RepoMap:

@@ -11,12 +11,32 @@ from typing import Any, Literal
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
+from langgraph.types import Command, Send, interrupt
 
-from cartographer import agent, checkpoints, mapper, memory, revisions, tools
+from cartographer import agent, checkpoints, imports, mapper, memory, revisions, tools
 from cartographer.budget import METER
 from cartographer.records import RepoMap
-from cartographer.state import Scan, open_questions, parts_read, start, union
+from cartographer.state import Part, Scan, open_questions, parts_read, start, union
+
+
+def share(state: Scan) -> str | list[Send]:
+    """One agent for the whole repository, or one for each top folder."""
+    if not state["by_folder"]:
+        return "explore"
+    tools.set_sandbox(pathlib.Path(state["root"]))
+    parts = imports.by_folder(tools.source_paths())
+    turns = max((state["max_turns"] + 1) // len(parts) - 1, 1)
+    return [
+        Send("explore_part", {**state, "max_turns": turns, "files": part, "count": len(parts)})
+        for part in parts
+    ]
+
+
+def explore_part(state: Part) -> dict[str, Any]:
+    tools.set_sandbox(pathlib.Path(state["root"]))
+    task = mapper.PART.format(count=state["count"], paths="\n".join(state["files"]))
+    with tools.only(state["files"]):
+        return look(state, f"{mapper.TASK}\n{task}")
 
 
 def explore_repo(state: Scan) -> dict[str, Any]:
@@ -33,11 +53,17 @@ def look(state: Scan, task: str) -> dict[str, Any]:
     prints = memory.fingerprints(list(parts), since=began)
     if state["gated"]:
         memory.visit(state["root"], parts, prints)
-    return {"transcript": messages, "visited": list(parts), "prints": prints}
+    return {
+        "transcript": messages,
+        "visited": list(parts),
+        "prints": prints,
+        "calls": sum(message["role"] == "assistant" for message in messages),
+    }
 
 
 def digest_transcript(state: Scan) -> dict[str, Any]:
-    digest = mapper.evidence(state["transcript"])
+    together = mapper.evidence_of_each if state.get("by_folder") else mapper.evidence
+    digest = together(state["transcript"])
     if state["notes"]:
         notes = "\n".join(f"- {note}" for note in state["notes"])
         digest = f"{digest}\n{mapper.NOTES.format(notes=notes)}"
@@ -126,14 +152,16 @@ def summary(state: Scan) -> str:
 
 
 BUILDER = StateGraph(Scan)
-BUILDER.add_node("explore", metered(explore_repo))
+BUILDER.add_node("explore", explore_repo)
+BUILDER.add_node("explore_part", explore_part)
 BUILDER.add_node("digest", digest_transcript)
 BUILDER.add_node("synthesise", metered(synthesise_map))
-BUILDER.add_node("expand", metered(expand_context))
+BUILDER.add_node("expand", expand_context)
 BUILDER.add_node("approve", approve_map)
 BUILDER.add_node("publish", publish_map)
-BUILDER.add_edge(START, "explore")
+BUILDER.add_conditional_edges(START, share, ["explore", "explore_part"])
 BUILDER.add_edge("explore", "digest")
+BUILDER.add_edge("explore_part", "digest")
 BUILDER.add_edge("digest", "synthesise")
 BUILDER.add_conditional_edges(
     "synthesise",
@@ -175,9 +203,11 @@ class ScanError(Exception):
 
 
 @contextlib.contextmanager
-def saved_scan(root: pathlib.Path) -> Iterator[tuple[Any, SqliteSaver, RunnableConfig]]:
+def saved_scan(
+    root: pathlib.Path, at_once: int = 1
+) -> Iterator[tuple[Any, SqliteSaver, RunnableConfig]]:
     thread = checkpoints.thread_name(root)
-    config = checkpoints.run_config(thread, backstop(start(root, 1)["max_passes"]))
+    config = checkpoints.run_config(thread, backstop(start(root, 1)["max_passes"]), at_once)
     with checkpoints.durable_saver(checkpoints.DATABASE) as saver:
         yield BUILDER.compile(checkpointer=saver), saver, config
 
@@ -195,16 +225,31 @@ def waiting_map(root: pathlib.Path) -> Scan | None:
         return saved.values if saved.interrupts else None
 
 
-def scan(root: pathlib.Path, max_turns: int, commit: str, carry_on: bool = False) -> Scan:
+def scan(
+    root: pathlib.Path,
+    max_turns: int,
+    commit: str,
+    carry_on: bool = False,
+    by_folder: bool = False,
+    max_passes: int = 2,
+    at_once: int = 1,
+) -> Scan:
     """Run until the question. Never answers it."""
-    with saved_scan(root) as (compiled, saver, config):
+    with saved_scan(root, at_once) as (compiled, saver, config):
         saved: Any = compiled.get_state(config)
         if saved.interrupts:
             raise ScanError(f"a map of {root} is already waiting for an answer")
         entry: Scan | None = None
         if not saved.next:
             saver.delete_thread(checkpoints.thread_name(root))
-            entry = start(root, max_turns, gated=True, commit=commit)
+            entry = start(
+                root,
+                max_turns,
+                gated=True,
+                commit=commit,
+                by_folder=by_folder,
+                max_passes=max_passes,
+            )
         elif not carry_on or saved.values["commit"] != commit:
             raise ScanError(
                 f"an unfinished scan of {root} is saved. Continue it in a terminal with "
@@ -231,6 +276,10 @@ def ask(root: pathlib.Path, state: Scan) -> None:
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="cartographer")
     parser.add_argument("root", type=mapper.folder, metavar="REPO_ROOT")
+    parser.add_argument("--by-folder", action="store_true", help="one agent for each top folder")
+    parser.add_argument("--at-once", type=int, default=1, help="how many of them run together")
+    parser.add_argument("--turns", type=int, default=14, help="exploring turns, for all together")
+    parser.add_argument("--passes", type=int, default=2, choices=(0, 1, 2), help="second looks")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--resume", action="store_true", help="continue a scan that died")
     choice.add_argument("--show", action="store_true", help="print the map that is waiting")
@@ -258,7 +307,15 @@ def main() -> None:
             raise ScanError("this scan is waiting for an answer")
         else:
             mapper.header(root)
-            ask(root, scan(root, 14, revisions.label(root)))
+            final = scan(
+                root,
+                chosen.turns,
+                revisions.label(root),
+                by_folder=chosen.by_folder,
+                max_passes=chosen.passes,
+                at_once=chosen.at_once,
+            )
+            ask(root, final)
     except (ScanError, checkpoints.CheckpointError, revisions.RevisionError) as error:
         sys.exit(str(error))
 

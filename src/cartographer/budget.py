@@ -1,6 +1,7 @@
 import os
 import pathlib
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -17,6 +18,7 @@ SKIP_DIRECTORIES = {
     ".ruff_cache",
 }
 
+COUNTING = threading.Lock()
 SMALL = "def add(a: int, b: int) -> int:\n    return a + b\n"
 LARGE = SMALL * 80
 
@@ -48,9 +50,10 @@ class Meter:
     output_tokens: int = 0
 
     def record(self, usage: dict[str, int]) -> None:
-        self.calls += 1
-        self.input_tokens += usage.get("prompt_tokens", 0)
-        self.output_tokens += usage.get("completion_tokens", 0)
+        with COUNTING:
+            self.calls += 1
+            self.input_tokens += usage.get("prompt_tokens", 0)
+            self.output_tokens += usage.get("completion_tokens", 0)
 
     @property
     def dollars(self) -> float:
