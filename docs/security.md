@@ -110,3 +110,6 @@ fence what they find. See `docs/retrieval.md`.
 
 With `--by-folder` each agent can open only its own files. This is one more check after the others, and it opens nothing that
 was closed before. See `docs/parallelism.md`.
+
+Traces keep file names, sizes and tokens, and no content. Error messages are left out, because they can quote a file or a map. See
+`docs/tracing.md`.

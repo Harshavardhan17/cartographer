@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from cartographer import tracing
 from cartographer.budget import METER
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -16,7 +17,7 @@ from cartographer.records import (
     InvalidReport,
     parse_report,
 )
-from cartographer.tools import TOOL_SCHEMAS, dispatch
+from cartographer.tools import TOOL_SCHEMAS
 
 Message = dict[str, Any]
 
@@ -64,15 +65,17 @@ def post(
     if tools is not None:
         payload["tools"] = tools
         payload["tool_choice"] = tool_choice
-    response = httpx.post(
-        OPENROUTER_URL,
-        headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-        json=payload,
-        timeout=120.0,
-    )
-    response.raise_for_status()
-    body: dict[str, Any] = response.json()
-    METER.record(body.get("usage") or {})
+    with tracing.model_call(MODEL, len(messages)) as current:
+        response = httpx.post(
+            OPENROUTER_URL,
+            headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+            json=payload,
+            timeout=120.0,
+        )
+        response.raise_for_status()
+        body: dict[str, Any] = response.json()
+        METER.record(body.get("usage") or {})
+        tracing.used(current, body)
     return body
 
 
@@ -133,7 +136,7 @@ def explore(task: str, max_turns: int = 12) -> list[Message]:
         for call in calls:
             name = call["function"]["name"]
             arguments = call["function"].get("arguments") or "{}"
-            result = dispatch(name, arguments)
+            result = tracing.tool_call(name, arguments)
             first = result.splitlines()[0] if result else "(empty)"
             print(f"turn {number:2}  {name}({arguments[:80]})", file=sys.stderr)
             print(f"         -> {first[:90]}", file=sys.stderr)

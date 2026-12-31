@@ -437,12 +437,10 @@ Installed with `uv add "model2vec==0.13.0"`. First appears: Day 23.
 ## opentelemetry
 
 OpenTelemetry is the open standard for tracing a program: it records **spans**, timed records of
-one piece of work each, nested to show what called what. OTLP is its wire format, which most
-trace viewers can read.
+one piece of work each, nested to show what called what.
 
 | Command | What it does |
 |---|---|
-| `uv add "opentelemetry-sdk>=1.44,<2"` | Adds the OpenTelemetry SDK to the project. |
-| `uv add opentelemetry-exporter-otlp-proto-http` | Optional: adds the exporter that sends spans over HTTP in OTLP format to a trace viewer you run yourself. |
+| `uv add "opentelemetry-sdk==1.46.2"` | Adds the part of OpenTelemetry that writes spans to the project. |
 
 First appears: Day 26.

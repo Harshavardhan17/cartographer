@@ -33,11 +33,15 @@ def run_config(thread: str, recursion_limit: int, at_once: int = 1) -> RunnableC
     }
 
 
+def private_folder(folder: pathlib.Path) -> None:
+    folder.mkdir(mode=0o700, exist_ok=True)
+    folder.joinpath(".gitignore").write_text("*\n")
+
+
 @contextlib.contextmanager
 def private_database(database: pathlib.Path) -> Iterator[sqlite3.Connection]:
     try:
-        database.parent.mkdir(mode=0o700, exist_ok=True)
-        database.parent.joinpath(".gitignore").write_text("*\n")
+        private_folder(database.parent)
         opened = sqlite3.connect(database, check_same_thread=False)
     except (OSError, sqlite3.Error) as error:
         raise CheckpointError(

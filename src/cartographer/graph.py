@@ -14,7 +14,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
-from cartographer import agent, checkpoints, imports, mapper, memory, revisions, tools
+from cartographer import agent, checkpoints, imports, mapper, memory, revisions, tools, tracing
 from cartographer.budget import METER
 from cartographer.records import RepoMap
 from cartographer.state import Part, Scan, open_questions, parts_read, start, union
@@ -153,20 +153,20 @@ def summary(state: Scan) -> str:
 
 
 BUILDER = StateGraph(Scan)
-BUILDER.add_node("explore", explore_repo)
-BUILDER.add_node("explore_part", explore_part)
-BUILDER.add_node("digest", digest_transcript)
-BUILDER.add_node("synthesise", metered(synthesise_map))
-BUILDER.add_node("expand", expand_context)
-BUILDER.add_node("approve", approve_map)
-BUILDER.add_node("publish", publish_map)
+BUILDER.add_node("explore", tracing.step("explore", explore_repo))
+BUILDER.add_node("explore_part", tracing.step("explore_part", explore_part))
+BUILDER.add_node("digest", tracing.step("digest", digest_transcript))
+BUILDER.add_node("synthesise", tracing.step("synthesise", metered(synthesise_map)))
+BUILDER.add_node("expand", tracing.step("expand", expand_context))
+BUILDER.add_node("approve", tracing.step("approve", approve_map))
+BUILDER.add_node("publish", tracing.step("publish", publish_map))
 BUILDER.add_conditional_edges(START, share, ["explore", "explore_part"])
 BUILDER.add_edge("explore", "digest")
 BUILDER.add_edge("explore_part", "digest")
 BUILDER.add_edge("digest", "synthesise")
 BUILDER.add_conditional_edges(
     "synthesise",
-    route_after_synthesis,
+    tracing.decision(route_after_synthesis),
     {"expand": "expand", "done": "approve", "exhausted": "approve"},
 )
 BUILDER.add_edge("expand", "digest")
@@ -281,6 +281,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--at-once", type=int, default=1, help="how many of them run together")
     parser.add_argument("--turns", type=int, default=14, help="exploring turns, for all together")
     parser.add_argument("--passes", type=int, default=2, choices=(0, 1, 2), help="second looks")
+    parser.add_argument("--trace", action="store_true", help="record steps, time and tokens")
     parser.add_argument("--json", action="store_true", help="with --show: as JSON, to score it")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--resume", action="store_true", help="continue a scan that died")
@@ -294,32 +295,37 @@ def arguments() -> argparse.Namespace:
 
 def main() -> None:
     chosen = arguments()
-    root: pathlib.Path = chosen.root
+    traced = tracing.recording(chosen.root) if chosen.trace else contextlib.nullcontext()
     try:
-        if chosen.show or chosen.approve or chosen.reject is not None:
-            answer(root, chosen)
-        elif chosen.resume:
-            carry_on(root)
-        elif chosen.memory:
-            print(memory.recall(root) or f"nothing is remembered about {root}")
-        elif chosen.forget:
-            print(f"deleted {memory.forget(root)} notes about {root}")
-        elif waiting := waiting_map(root):
-            ask(root, waiting)
-            raise ScanError("this scan is waiting for an answer")
-        else:
-            mapper.header(root)
-            final = scan(
-                root,
-                chosen.turns,
-                revisions.label(root),
-                by_folder=chosen.by_folder,
-                max_passes=chosen.passes,
-                at_once=chosen.at_once,
-            )
-            ask(root, final)
+        with traced:
+            run(chosen.root, chosen)
     except (ScanError, checkpoints.CheckpointError, revisions.RevisionError) as error:
         sys.exit(str(error))
+
+
+def run(root: pathlib.Path, chosen: argparse.Namespace) -> None:
+    if chosen.show or chosen.approve or chosen.reject is not None:
+        answer(root, chosen)
+    elif chosen.resume:
+        carry_on(root)
+    elif chosen.memory:
+        print(memory.recall(root) or f"nothing is remembered about {root}")
+    elif chosen.forget:
+        print(f"deleted {memory.forget(root)} notes about {root}")
+    elif waiting := waiting_map(root):
+        ask(root, waiting)
+        raise ScanError("this scan is waiting for an answer")
+    else:
+        mapper.header(root)
+        final = scan(
+            root,
+            chosen.turns,
+            revisions.label(root),
+            by_folder=chosen.by_folder,
+            max_passes=chosen.passes,
+            at_once=chosen.at_once,
+        )
+        ask(root, final)
 
 
 def answer(root: pathlib.Path, chosen: argparse.Namespace) -> None:

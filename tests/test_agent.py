@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from cartographer import agent, records
+from cartographer import agent, records, tools
 
 GOOD = json.dumps({"symbols": [], "findings": []})
 BAD = "Sure! Here is what I found: the file defines two functions."
@@ -84,7 +84,7 @@ def test_explore_returns_one_tool_message_per_call(monkeypatch: pytest.MonkeyPat
         {"choices": [{"message": {"content": "src/app.py is the entry point"}}]},
     ]
     monkeypatch.setattr(agent, "post", lambda *args, **kwargs: turns.pop(0))
-    monkeypatch.setattr(agent, "dispatch", lambda name, arguments: f"result of {name}")
+    monkeypatch.setattr(tools, "dispatch", lambda name, arguments: f"result of {name}")
 
     messages = agent.explore("map this repository")
 
@@ -141,7 +141,7 @@ def test_explore_stops_at_the_turn_limit_and_still_answers(
         return final_turn if tool_choice == "none" else tool_turn
 
     monkeypatch.setattr(agent, "post", fake_post)
-    monkeypatch.setattr(agent, "dispatch", lambda name, arguments: "listed 3 files")
+    monkeypatch.setattr(tools, "dispatch", lambda name, arguments: "listed 3 files")
 
     messages = agent.explore("loop forever", max_turns=3)
 
