@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 27. Paid models are refused unless you name one and set a limit; see `docs/cost.md`. A scan can record what each step did; see `docs/tracing.md`. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 28. Three guards stop a run, or tell the model, when something goes wrong without an error; see `docs/failures.md`. Paid models are refused unless you name one and set a limit; see `docs/cost.md`. A scan can record what each step did; see `docs/tracing.md`. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -171,11 +171,10 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    per-run marker before it enters a prompt. That is mitigation, not isolation: the
    process still runs with your privileges, and a secret in an ordinary `.json` or `.yaml`
    file is still readable. See `docs/security.md`.
-9. Every reply is capped at 2048 output tokens unless you raise
-   `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
-   without warning, and a long map fails as invalid JSON. The map is asked for at most 20
-   findings, because one map of click did not fit in 8192 either. The model could still
-   write more.
+9. Every reply is capped at 2048 output tokens unless you raise `CARTOGRAPHER_MAX_TOKENS`. A
+   map that is cut off stops the scan, and `--resume` goes on after you raised the cap. A cut
+   exploration summary is marked and used. This needs a provider that says why a reply ended.
+   The map is asked for at most 20 findings, because one map of click did not fit in 8192.
 10. The scan goes back at most twice, to read files the map names but nobody opened, and
     writes the map again each time. It does not check claims about files it did read. A
     second map is not always better: in one real scan it gave 4 of 37 names a wrong prefix
@@ -197,6 +196,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
     wrong with an answer. A scan through the MCP server is not traced.
 16. The cost limit is for one process, and it trusts the saved price list. Set a limit on the key
     itself too. No paid model has been used in this project, so the limit is tested offline only.
+17. The guards find a cut reply, a repair that fails twice in the same way, and refused calls in
+    a row. They do not find useless calls that succeed, or a claim that is wrong. The limit of 8
+    refusals comes from 29 saved explorations of this project. See `docs/failures.md`.
 
 ## Dev notes
 

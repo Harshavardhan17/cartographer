@@ -4,7 +4,7 @@ import pathlib
 import sys
 from dataclasses import asdict
 
-from cartographer import tools, trust
+from cartographer import guards, tools, trust
 from cartographer.agent import EXPLORE_MODEL, MODEL, Message, post
 from cartographer.budget import METER, measure
 from cartographer.config import SAMPLING
@@ -97,8 +97,9 @@ def synthesise(repository: str, digest: str, attempts: int = 3) -> RepoMap:
             "content": f"Repository: {repository}\n\nEverything that was read:\n\n{digest}",
         },
     ]
+    repairs = guards.Repairs()
     for attempt in range(1, attempts + 1):
-        body = post(messages, response_format=MAP_RESPONSE_FORMAT)
+        body = guards.whole(post(messages, response_format=MAP_RESPONSE_FORMAT))
         reply = str(body["choices"][0]["message"]["content"])
         messages.append({"role": "assistant", "content": reply})
         try:
@@ -107,6 +108,7 @@ def synthesise(repository: str, digest: str, attempts: int = 3) -> RepoMap:
             print(f"[repair {attempt}/{attempts}] {error}", file=sys.stderr)
             if attempt == attempts:
                 raise
+            repairs.failed(error)
             messages.append({"role": "user", "content": REPAIR.format(error=error)})
     raise InvalidReport(f"attempts must be at least 1, got {attempts}")
 

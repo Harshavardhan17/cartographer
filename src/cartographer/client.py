@@ -79,7 +79,7 @@ async def answer(question: str, max_turns: int = MAX_TURNS) -> str:
             messages.append(sent)
 
             if not calls:
-                return str(sent["content"])
+                return str(agent.conclusion(body)["content"])
 
             for call in calls:
                 name = call["function"]["name"]
@@ -92,7 +92,7 @@ async def answer(question: str, max_turns: int = MAX_TURNS) -> str:
 
         messages.append({"role": "user", "content": agent.OUT_OF_TURNS})
         body = await asyncio.to_thread(agent.post, messages, tools=schemas, tool_choice="none")
-        return str(body["choices"][0]["message"].get("content") or "")
+        return str(agent.conclusion(body)["content"])
 
 
 def main() -> None:

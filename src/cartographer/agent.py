@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from cartographer import spending, tracing
+from cartographer import guards, spending, tracing
 from cartographer.budget import METER
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -97,7 +97,7 @@ def post(
 
 
 def ask(messages: list[Message], response_format: dict[str, Any] | None = None) -> str:
-    body = post(messages, response_format=response_format)
+    body = guards.whole(post(messages, response_format=response_format))
     return str(body["choices"][0]["message"]["content"])
 
 
@@ -120,6 +120,7 @@ def turn(
 def describe_file(path: pathlib.Path, attempts: int = 3) -> FileReport:
     messages: list[Message] = [{"role": "system", "content": SYSTEM}]
     content = f"{INSTRUCTION}\n--- {path} ---\n{path.read_text()}"
+    repairs = guards.Repairs()
     for attempt in range(1, attempts + 1):
         reply = turn(messages, content, RESPONSE_FORMAT)
         try:
@@ -128,6 +129,7 @@ def describe_file(path: pathlib.Path, attempts: int = 3) -> FileReport:
             print(f"[repair {attempt}/{attempts}] {error}", file=sys.stderr)
             if attempt == attempts:
                 raise
+            repairs.failed(error)
             content = REPAIR.format(error=error)
     raise InvalidReport(f"attempts must be at least 1, got {attempts}")
 
@@ -142,29 +144,53 @@ def explore(task: str, max_turns: int = 12) -> list[Message]:
         reply: Message = body["choices"][0]["message"]
         calls = reply.get("tool_calls") or []
 
-        assistant: Message = {"role": "assistant", "content": reply.get("content") or ""}
-        if calls:
-            assistant["tool_calls"] = calls
-        messages.append(assistant)
-
         if not calls:
+            messages.append(conclusion(body))
             return messages
 
-        for call in calls:
-            name = call["function"]["name"]
-            arguments = call["function"].get("arguments") or "{}"
-            result = tracing.tool_call(name, arguments)
-            first = result.splitlines()[0] if result else "(empty)"
-            print(f"turn {number:2}  {name}({arguments[:80]})", file=sys.stderr)
-            print(f"         -> {first[:90]}", file=sys.stderr)
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+        messages.append(
+            {"role": "assistant", "content": reply.get("content") or "", "tool_calls": calls}
+        )
+        messages += run_calls(number, calls)
+        if guards.was_cut(body):
+            guards.report(f"turn {number} was cut off at the reply limit; the model is told")
+            messages.append({"role": "user", "content": guards.CUT_REPLY})
 
     messages.append({"role": "user", "content": OUT_OF_TURNS})
     body = post(messages, tools=TOOL_SCHEMAS, tool_choice="none", model=EXPLORE_MODEL)
-    messages.append(
-        {"role": "assistant", "content": body["choices"][0]["message"].get("content") or ""}
-    )
+    messages.append(conclusion(body))
     return messages
+
+
+def conclusion(body: dict[str, Any]) -> Message:
+    """What the exploration ends with. If it is not whole, it says so to whoever reads it."""
+    content = str(body["choices"][0]["message"].get("content") or "")
+    if guards.was_cut(body):
+        guards.report("the conclusion was cut off at the reply limit; it is marked")
+        content = f"{content}\n\n{guards.CUT_ANSWER}"
+    return {"role": "assistant", "content": content}
+
+
+def run_calls(number: int, calls: list[dict[str, Any]]) -> list[Message]:
+    """One result for each call. After many refusals in a row, the rest are answered and not run."""
+    refusals = guards.Refusals()
+    results: list[Message] = []
+    for call in calls:
+        name = call["function"]["name"]
+        arguments = call["function"].get("arguments") or "{}"
+        result = refusals.instead()
+        if result is None:
+            result = tracing.tool_call(name, arguments)
+            refusals.saw(result)
+            first = result.splitlines()[0] if result else "(empty)"
+            print(f"turn {number:2}  {name}({arguments[:80]})", file=sys.stderr)
+            print(f"         -> {first[:90]}", file=sys.stderr)
+        results.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+    if refusals.skipped:
+        guards.report(
+            f"turn {number}: {refusals.skipped} calls not run, after {refusals.row} refusals"
+        )
+    return results
 
 
 def main() -> None:

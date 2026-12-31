@@ -17,6 +17,7 @@ from langgraph.types import Command, Send, interrupt
 from cartographer import (
     agent,
     checkpoints,
+    guards,
     imports,
     mapper,
     memory,
@@ -26,7 +27,7 @@ from cartographer import (
     tracing,
 )
 from cartographer.budget import METER
-from cartographer.records import RepoMap
+from cartographer.records import InvalidReport, RepoMap
 from cartographer.state import Part, Scan, open_questions, parts_read, start, union
 
 
@@ -218,6 +219,8 @@ REFUSALS = (
     checkpoints.CheckpointError,
     revisions.RevisionError,
     spending.SpendingError,
+    guards.GuardError,
+    InvalidReport,
 )
 
 
