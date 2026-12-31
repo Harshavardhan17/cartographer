@@ -91,7 +91,7 @@ runs.
 | Day 04 | [day-04.md](day-04.md) | Stop parsing prose. Make the model return a struct |
 | Day 05 | [day-05.md](day-05.md) | Temperature, top-p, and the myth of creative settings |
 | Day 06 | [day-06.md](day-06.md) | Tool calling, hand-rolled: what the API actually sends |
-| Day 07 | [day-07.md](day-07.md) | I gave it a repo I had never seen. It found the front door |
+| Day 07 | [day-07.md](day-07.md) | I gave it a repo it had never seen. It found the front door |
 | Day 08 | coming | Your tool descriptions are the prompt. Write them like a contract |
 | Day 09 | coming | MCP went stateless and every tutorial you have read is now wrong |
 | Day 10 | coming | Anatomy of an MCP server: tools, resources, prompts |

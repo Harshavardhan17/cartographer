@@ -1,4 +1,4 @@
-# Day 07: I gave it a repo I had never seen. It found the front door
+# Day 07: I gave it a repo it had never seen. It found the front door
 
 Dev notes for this day's post: [read the post](https://harshakatkam.dev/week-one-payoff-first-map).
 Step numbers follow the full build guide; steps only the repository owner needs, such as publishing to GitHub, are left out. New here? Start with [how to use these notes](README.md).
