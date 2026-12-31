@@ -2,13 +2,12 @@ import pathlib
 import signal
 import subprocess
 import sys
-from typing import Any
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from cartographer import checkpoints, graph, tools
-from test_graph import READ_MAP, TURNS, install
+from test_graph import READ_MAP, TURNS, command, install
 
 CONFIG = checkpoints.run_config("one-scan", 16)
 
@@ -27,14 +26,6 @@ graph.main()
 """
 
 
-@pytest.fixture
-def desk(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
-    """The folder the command runs in, which is not the repository it scans."""
-    folder = tmp_path_factory.mktemp("desk")
-    monkeypatch.chdir(folder)
-    return folder
-
-
 def killed(saver: str, repo: pathlib.Path) -> None:
     """Scan in another process that kills itself, by its own id, when it asks for the map."""
     child = subprocess.run(
@@ -47,11 +38,6 @@ def killed(saver: str, repo: pathlib.Path) -> None:
     assert "node       digest wrote" in child.stderr
 
 
-def command(monkeypatch: pytest.MonkeyPatch, *arguments: Any) -> None:
-    monkeypatch.setattr(sys, "argv", ["graph", *map(str, arguments)])
-    graph.main()
-
-
 def test_a_killed_scan_continues_in_a_new_process_with_only_the_missing_request(
     desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -59,6 +45,7 @@ def test_a_killed_scan_continues_in_a_new_process_with_only_the_missing_request(
     sent = install(monkeypatch, turns=TURNS[-1:])
 
     command(monkeypatch, "--resume", repo)
+    command(monkeypatch, "--approve", repo)
 
     assert len(sent) == 1
     assert "--- read_file(" in sent[0][0][1]["content"]
@@ -113,7 +100,9 @@ def test_a_finished_scan_leaves_no_source_code_in_the_checkpoint_folder(
 
     install(monkeypatch, turns=TURNS[-1:])
     command(monkeypatch, "--resume", repo)
+    assert b"def greet" in stored()
 
+    command(monkeypatch, "--approve", repo)
     assert b"def greet" not in stored()
 
 

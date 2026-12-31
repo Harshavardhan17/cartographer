@@ -1,3 +1,4 @@
+import itertools
 import json
 import pathlib
 import sys
@@ -36,6 +37,20 @@ Check only these. Do not map the rest of the repository again.
 
 {questions}
 """
+
+REVIEW = """A person read a map of this repository and sent it back. They wrote:
+
+{note}
+
+Read what you need in the repository to put that right. Say what you found, with paths
+and line numbers. If the code does not support what they wrote, say so.
+
+Do not map the rest of the repository again.
+"""
+
+NOTES = """--- what a person said about an earlier version of this map ---
+{notes}
+Put this right in the map, as far as the notes above support it."""
 
 
 def evidence(messages: list[Message]) -> str:
@@ -106,35 +121,47 @@ def map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
     return synthesise(root.name, evidence(explore(TASK, max_turns=max_turns)))
 
 
-def opening(module: str) -> pathlib.Path:
-    if len(sys.argv) != 2:
-        sys.exit(f"usage: python -m {module} REPO_ROOT")
-    root = pathlib.Path(sys.argv[1]).resolve()
+def folder(argument: str) -> pathlib.Path:
+    root = pathlib.Path(argument).resolve()
     if not root.is_dir():
         sys.exit(f"{root} is not a directory")
+    return root
 
+
+def header(root: pathlib.Path) -> None:
     files, characters = measure(root)
     print(f"repository {root}", file=sys.stderr)
     print(f"size       {files} source files, {characters} characters", file=sys.stderr)
     print(f"config     {SAMPLING}", file=sys.stderr)
     print(f"toolset    {', '.join(tools.advertised())}", file=sys.stderr)
-    return root
+
+
+def unused_name(name: str) -> str:
+    numbered = (f"{name}-{number}" for number in itertools.count(2))
+    for candidate in itertools.chain([name], numbered):
+        if not any(MAPS.joinpath(f"{candidate}{suffix}").exists() for suffix in (".md", ".json")):
+            return candidate
+    raise AssertionError("itertools.count never ends")
 
 
 def save(root: pathlib.Path, repo_map: RepoMap) -> None:
     markdown = render(repo_map)
 
     MAPS.mkdir(exist_ok=True)
-    MAPS.joinpath(f"{root.name}.md").write_text(markdown)
-    MAPS.joinpath(f"{root.name}.json").write_text(json.dumps(asdict(repo_map), indent=2))
+    name = unused_name(root.name)
+    MAPS.joinpath(f"{name}.md").write_text(markdown)
+    MAPS.joinpath(f"{name}.json").write_text(json.dumps(asdict(repo_map), indent=2))
 
     print(markdown)
-    print(f"wrote maps/{root.name}.md", file=sys.stderr)
+    print(f"wrote maps/{name}.md", file=sys.stderr)
     print(f"[meter] {METER}", file=sys.stderr)
 
 
 def main() -> None:
-    root = opening("cartographer.mapper")
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m cartographer.mapper REPO_ROOT")
+    root = folder(sys.argv[1])
+    header(root)
     save(root, map_repo(root))
 
 

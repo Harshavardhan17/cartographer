@@ -17,7 +17,8 @@ holds source code from the scanned repository and everything the model wrote.** 
 
 - The folder is readable only by you, and git ignores it.
 - The agent's file tools do not list it and refuse to open it.
-- When the map has been written, the saved scan is deleted and its space in the file is overwritten.
+- A finished scan also waits here for a person's answer; see `docs/approval.md`. When the map has been approved and
+  written, the saved scan is deleted and its space in the file is overwritten.
 - To delete everything yourself: `rm -r .cartographer`. Do it if you will not continue an unfinished scan. There may be
   `-wal` and `-shm` files next to the database after a kill, and they hold data too.
 

@@ -45,3 +45,11 @@ def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Pat
     (tmp_path / "README.md").write_text("# hello\n")
     monkeypatch.setattr(tools, "SANDBOX", tmp_path.resolve())
     return tmp_path
+
+
+@pytest.fixture
+def desk(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    """The folder the command runs in, which is not the repository it scans."""
+    folder = tmp_path_factory.mktemp("desk")
+    monkeypatch.chdir(folder)
+    return folder

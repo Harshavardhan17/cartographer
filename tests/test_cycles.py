@@ -56,7 +56,9 @@ def test_the_pass_limit_stops_the_same_loop_and_keeps_the_map(
 
     nodes = nodes_run(repo)
 
-    assert nodes == ["explore", "digest", "synthesise"] + ["expand", "digest", "synthesise"] * 2
+    assert nodes == ["explore", "digest", "synthesise"] + ["expand", "digest", "synthesise"] * 2 + [
+        "approve"
+    ]
     assert len(nodes) < graph.backstop(2)
 
 

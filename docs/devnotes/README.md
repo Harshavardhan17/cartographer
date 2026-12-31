@@ -104,7 +104,7 @@ runs.
 | Day 17 | [day-17.md](day-17.md) | The conditional edge that replaces your if |
 | Day 18 | [day-18.md](day-18.md) | The loop needs a limit the model does not control |
 | Day 19 | [day-19.md](day-19.md) | How an agent survives being killed halfway |
-| Day 20 | coming | Interrupt, inspect, resume: keeping a human in the loop |
+| Day 20 | [day-20.md](day-20.md) | Interrupt, inspect, resume: keeping a human in the loop |
 | Day 21 | coming | The whole explorer, rebuilt as a graph with an approval gate |
 | Day 22 | coming | Memory is three different problems. Stop calling it one |
 | Day 23 | coming | Retrieval is a tool the agent calls, not a stage it sits inside |

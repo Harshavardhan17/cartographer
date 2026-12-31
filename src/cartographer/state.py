@@ -31,10 +31,12 @@ class Scan(TypedDict):
     max_turns: int
     max_passes: int
     max_calls: int
+    gated: bool
     transcript: Annotated[list[Message], operator.add]
     visited: Annotated[list[str], union]
     symbols: Annotated[list[Symbol], by_location]
     asked: Annotated[list[str], operator.add]
+    notes: Annotated[list[str], operator.add]
     passes: Annotated[int, operator.add]
     calls: Annotated[int, operator.add]
     digest: str
@@ -64,16 +66,24 @@ def open_questions(repo_map: RepoMap, visited: list[str]) -> list[str]:
     ]
 
 
-def start(root: pathlib.Path, max_turns: int, max_passes: int = 2, max_calls: int = 24) -> Scan:
+def start(
+    root: pathlib.Path,
+    max_turns: int,
+    max_passes: int = 2,
+    max_calls: int = 24,
+    gated: bool = False,
+) -> Scan:
     return {
         "root": str(root.resolve()),
         "max_turns": max_turns,
         "max_passes": max_passes,
         "max_calls": max_calls,
+        "gated": gated,
         "transcript": [],
         "visited": [],
         "symbols": [],
         "asked": [],
+        "notes": [],
         "passes": 0,
         "calls": 0,
         "digest": "",

@@ -1,5 +1,6 @@
 import json
 import pathlib
+import sys
 from dataclasses import asdict, replace
 from typing import Any
 
@@ -70,7 +71,12 @@ def test_each_node_runs_once_and_in_order(
 
     updates = list(graph.SCAN.stream(graph.start(repo, 4), stream_mode="updates"))
 
-    assert [list(update) for update in updates] == [["explore"], ["digest"], ["synthesise"]]
+    assert [list(update) for update in updates] == [
+        ["explore"],
+        ["digest"],
+        ["synthesise"],
+        ["approve"],
+    ]
 
 
 def test_the_state_hands_each_node_what_the_last_one_wrote(
@@ -155,6 +161,11 @@ def test_a_scan_that_wrote_no_map_is_an_error_and_not_an_empty_result() -> None:
         graph.finished({"transcript": [], "digest": ""})
 
 
+def command(monkeypatch: pytest.MonkeyPatch, *arguments: Any) -> None:
+    monkeypatch.setattr(sys, "argv", ["graph", *map(str, arguments)])
+    graph.main()
+
+
 @pytest.mark.parametrize("module", [graph, mapper])
 def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
     module: Any,
@@ -167,9 +178,11 @@ def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
     monkeypatch.setattr("sys.argv", ["scan", str(repo)])
 
     module.main()
+    if module is graph:
+        command(monkeypatch, "--approve", repo)
 
     printed = capsys.readouterr()
     assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(READ_MAP)
     assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(READ_MAP)
-    assert printed.err.count("node       ") == (3 if module is graph else 0)
+    assert printed.err.count("node       ") == (5 if module is graph else 0)
     assert ("visited   1  symbols   1  open  0  asked  0" in printed.err) == (module is graph)

@@ -41,7 +41,7 @@ def test_a_map_that_names_only_files_it_read_skips_the_follow_up(
 ) -> None:
     install(monkeypatch)
 
-    assert nodes_run(repo) == ["explore", "digest", "synthesise"]
+    assert nodes_run(repo) == ["explore", "digest", "synthesise", "approve"]
 
 
 def test_a_map_that_names_an_unread_file_goes_back_for_it(
@@ -49,7 +49,7 @@ def test_a_map_that_names_an_unread_file_goes_back_for_it(
 ) -> None:
     install(monkeypatch, turns=UNREAD_TURNS + second_look("README.md"))
 
-    assert nodes_run(repo)[3:] == ["expand", "digest", "synthesise"]
+    assert nodes_run(repo)[3:] == ["expand", "digest", "synthesise", "approve"]
 
 
 def test_the_follow_up_adds_to_the_state_and_closes_what_it_read(
