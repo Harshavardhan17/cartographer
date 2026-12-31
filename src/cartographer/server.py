@@ -1,6 +1,7 @@
 import asyncio
 import os
 import pathlib
+import shlex
 import sys
 import threading
 from collections.abc import Callable
@@ -10,9 +11,10 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import mapper, mrtr, revisions, tools, trust
+from cartographer import checkpoints, graph, mrtr, revisions, tools, trust
 from cartographer.budget import source_files
 from cartographer.records import InvalidReport
+from cartographer.state import Scan
 
 INDEX_URI = "cartographer://index"
 OUTLINE_URI = "cartographer://outline"
@@ -28,6 +30,8 @@ REFUSALS = (
     revisions.RevisionError,
     trust.TrustError,
     InvalidReport,
+    graph.ScanError,
+    checkpoints.CheckpointError,
     httpx.HTTPError,
 )
 
@@ -97,10 +101,21 @@ def rendered_map(root: pathlib.Path, max_turns: int, commit: str) -> str:
     with MAPPING:
         previous = tools.SANDBOX
         try:
-            body = mapper.render(mapper.map_repo(root, max_turns=max_turns))
+            waiting = graph.waiting_map(root)
+            return for_a_person(waiting or graph.scan(root, max_turns, commit, carry_on=True))
         finally:
             tools.set_sandbox(previous)
-    return f"{body.rstrip()}\n\nMapped from {root} at {commit}\n"
+
+
+def for_a_person(waiting: Scan) -> str:
+    folder = shlex.quote(str(checkpoints.DATABASE.parent.parent.absolute()))
+    return (
+        f"This map is waiting for a person. Nobody has approved it, and it has not been "
+        f"written to a file. Show it to them. This server cannot approve it; they answer in "
+        f"a terminal:\n\n"
+        f"    cd {folder} && cartographer --show {shlex.quote(waiting['root'])}\n\n"
+        f"{graph.shown(waiting)}"
+    )
 
 
 def mapped(target: pathlib.Path, budget: int, request: str, commit: str, request_state: str) -> str:
@@ -109,6 +124,9 @@ def mapped(target: pathlib.Path, budget: int, request: str, commit: str, request
             f"{target} is not a git checkout. cartographer pins every map to a commit, "
             f"so it maps git repositories only."
         )
+    waiting = graph.waiting_map(target)
+    if waiting:
+        return for_a_person(waiting)
     head = revisions.commit_for(target, "HEAD")
     if not commit:
         return mrtr.input_required(
@@ -127,15 +145,16 @@ def mapped(target: pathlib.Path, budget: int, request: str, commit: str, request
             f"{commit} is {sha[:12]}, but the files on disk are HEAD {head[:12]}; "
             f"check that revision out first, or answer HEAD"
         )
-    label = f"{sha} plus uncommitted changes" if revisions.dirty(target) else sha
-    return rendered_map(target, budget, label)
+    return rendered_map(target, budget, revisions.label(target))
 
 
 @mcp.tool()
 async def map_repo(root: str, max_turns: int, commit: str, request_state: str) -> str:
-    """Explore a repository from scratch and return a full onboarding map: entry points,
+    """Explore a repository from scratch and draft a full onboarding map: entry points,
     the symbols that carry the weight, how data moves, where a first change would go, and
-    the evidence behind each claim. Takes an absolute path to a git checkout on this
+    the evidence behind each claim. The draft waits for a person, who approves or rejects
+    it in a terminal; no tool here can do that. While one is waiting, this returns it again
+    at no cost. Takes an absolute path to a git checkout on this
     machine and a turn budget between 1 and 20 - higher values are clamped. Pass commit
     and request_state as empty strings on the first call: the server replies with the
     revisions it can map and a request_state string, and you call it again with the

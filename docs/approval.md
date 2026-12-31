@@ -1,11 +1,11 @@
 # A person approves the map
 
-`python -m cartographer.graph` does not write a map until a person says yes. It stops, saves the question, and exits. The
+`cartographer` does not write a map until a person says yes. It stops, saves the question, and exits. The
 answer can come later, from another terminal.
 
-    python -m cartographer.graph --show REPO_ROOT                  print the map that is waiting
-    python -m cartographer.graph --approve REPO_ROOT               write it to maps/
-    python -m cartographer.graph --reject "what is wrong" REPO_ROOT   send it back once
+    cartographer --show REPO_ROOT                  print the map that is waiting
+    cartographer --approve REPO_ROOT               write it to maps/
+    cartographer --reject "what is wrong" REPO_ROOT   send it back once
 
 Run them in the folder where the scan was started. Docs: https://docs.langchain.com/oss/python/langgraph/interrupts
 
@@ -25,10 +25,11 @@ Run them in the folder where the scan was started. Docs: https://docs.langchain.
 **While nobody answers, the checkpoint file stays on disk.** It holds source code from the repository and everything the
 model wrote. For the scan below it is 19 MB. See `docs/durability.md` for where it is and how to delete it.
 
-## Who is not asked
+## Who is asked
 
-`python -m cartographer.mapper` writes its map without asking. The MCP server's `map_repo` returns its map without
-asking. Only the graph command stops.
+Everything that maps a repository stops at this question, the MCP server too. The server can show a waiting map and cannot
+answer the question; see `docs/week-three.md`. A program that calls `graph.SCAN` directly gets a map without a question, and
+writes nothing.
 
 ## A real scan that is waiting
 

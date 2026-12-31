@@ -32,6 +32,7 @@ class Scan(TypedDict):
     max_passes: int
     max_calls: int
     gated: bool
+    commit: str
     transcript: Annotated[list[Message], operator.add]
     visited: Annotated[list[str], union]
     symbols: Annotated[list[Symbol], by_location]
@@ -72,6 +73,7 @@ def start(
     max_passes: int = 2,
     max_calls: int = 24,
     gated: bool = False,
+    commit: str = "",
 ) -> Scan:
     return {
         "root": str(root.resolve()),
@@ -79,6 +81,7 @@ def start(
         "max_passes": max_passes,
         "max_calls": max_calls,
         "gated": gated,
+        "commit": commit,
         "transcript": [],
         "visited": [],
         "symbols": [],

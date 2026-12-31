@@ -117,6 +117,12 @@ Raw JSON-RPC over stdio, `mcp` 2.4.1, 31 December 2026:
   `CARTOGRAPHER_ALLOWED_ROOTS`; see `docs/security.md`. What the agent reads there is still sent to
   the model provider.
 
+## `map_repo`, with a model
+
+31 December 2026, on click, through the real server over stdio with this project's client. The first call asked for the
+commit. The second made 16 model requests in 113 seconds, stopped at the question and returned the waiting map. A third
+call returned the same map at once. See `docs/week-three.md`.
+
 ## Asked from an editor
 
 No editor has been tried yet. The only clients that have used this server are the project's own.

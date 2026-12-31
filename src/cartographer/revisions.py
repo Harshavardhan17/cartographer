@@ -47,3 +47,10 @@ def candidates(root: pathlib.Path, head: str) -> list[str]:
     )
     listed.extend(refs.splitlines())
     return listed
+
+
+def label(root: pathlib.Path) -> str:
+    if not (root / ".git").exists():
+        return "no recorded commit"
+    head = commit_for(root, "HEAD")
+    return f"{head} plus uncommitted changes" if dirty(root) else head

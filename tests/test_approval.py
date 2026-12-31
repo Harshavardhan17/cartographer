@@ -65,7 +65,9 @@ def test_showing_the_map_changes_nothing(
     for _ in range(2):
         capsys.readouterr()
         command(monkeypatch, "--show", repo)
-        assert capsys.readouterr().out.strip() == mapper.render(READ_MAP).strip()
+        printed = capsys.readouterr()
+        assert printed.out.startswith(mapper.render(READ_MAP).rstrip())
+        assert f"--approve {repo}" in printed.err
 
     assert not (waiting / "maps").exists()
 
@@ -175,7 +177,7 @@ def test_a_scan_nobody_can_answer_does_not_ask_and_writes_nothing(
 ) -> None:
     install(monkeypatch)
 
-    assert graph.map_repo(repo) == READ_MAP
+    assert graph.SCAN.invoke(graph.start(repo, 4))["repo_map"] == READ_MAP
     assert not (desk / "maps").exists()
 
 

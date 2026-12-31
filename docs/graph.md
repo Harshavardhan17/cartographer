@@ -1,5 +1,8 @@
 # The scan as a graph
 
+*From Day 15, when both versions existed. `mapper.map_repo` was removed on Day 21; `docs/week-three.md` describes the
+graph as it is now.*
+
 `src/cartographer/graph.py` runs the same three steps as `mapper.map_repo`, declared as a LangGraph
 graph. It adds no prompt, no HTTP call and no parsing.
 

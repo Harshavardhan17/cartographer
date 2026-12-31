@@ -5,7 +5,7 @@ import sys
 from dataclasses import asdict
 
 from cartographer import tools, trust
-from cartographer.agent import Message, explore, post
+from cartographer.agent import Message, post
 from cartographer.budget import METER, measure
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -116,11 +116,6 @@ def render(repo_map: RepoMap) -> str:
     return "\n".join(lines) + "\n"
 
 
-def map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
-    tools.set_sandbox(root)
-    return synthesise(root.name, evidence(explore(TASK, max_turns=max_turns)))
-
-
 def folder(argument: str) -> pathlib.Path:
     root = pathlib.Path(argument).resolve()
     if not root.is_dir():
@@ -155,15 +150,3 @@ def save(root: pathlib.Path, repo_map: RepoMap) -> None:
     print(markdown)
     print(f"wrote maps/{name}.md", file=sys.stderr)
     print(f"[meter] {METER}", file=sys.stderr)
-
-
-def main() -> None:
-    if len(sys.argv) != 2:
-        sys.exit("usage: python -m cartographer.mapper REPO_ROOT")
-    root = folder(sys.argv[1])
-    header(root)
-    save(root, map_repo(root))
-
-
-if __name__ == "__main__":
-    main()

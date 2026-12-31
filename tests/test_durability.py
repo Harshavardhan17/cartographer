@@ -83,7 +83,7 @@ def test_a_new_scan_does_not_overwrite_an_unfinished_one(
     killed("sqlite", repo)
     sent = install(monkeypatch)
 
-    with pytest.raises(SystemExit, match="Continue it with --resume"):
+    with pytest.raises(SystemExit, match="Continue it in a terminal with --resume"):
         command(monkeypatch, repo)
 
     assert sent == []

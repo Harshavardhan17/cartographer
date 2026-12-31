@@ -1,12 +1,15 @@
 # Surviving a killed run
 
-`python -m cartographer.graph` saves its state to disk after every step. If the process dies, the scan can continue in
+`cartographer` saves its state to disk after every step. If the process dies, the scan can continue in
 a new one:
 
-    uv run python -m cartographer.graph /path/to/the/repository
-    uv run python -m cartographer.graph --resume /path/to/the/repository
+    uv run cartographer /path/to/the/repository
+    uv run cartographer --resume /path/to/the/repository
 
-`python -m cartographer.mapper` and the MCP server's `map_repo` do not save anything. If they die, the run is lost.
+The MCP server saves its scans in the same way. If one stops, for example at a rate limit, calling `map_repo` again carries
+it on, as long as the repository is still at the same commit.
+
+`CARTOGRAPHER_STATE_IN` names another folder for `.cartographer/`. Use the same one for the server and the terminal.
 
 Docs: https://docs.langchain.com/oss/python/langgraph/checkpointers
 

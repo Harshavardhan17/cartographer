@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 20. A graph scan now stops and waits for a person before it writes a map; see `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 21. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -26,7 +26,7 @@ Requires Python 3.12 and an OpenRouter key.
 
     git clone --branch 8.5.0 https://github.com/pallets/click ~/workspace/personal/targets/click
     export CARTOGRAPHER_TARGET="$HOME/workspace/personal/targets/click"
-    uv run python -m cartographer.mapper "$CARTOGRAPHER_TARGET"
+    uv run cartographer "$CARTOGRAPHER_TARGET"
 
 It writes `maps/click.md` and prints it. A run costs nothing on a free model; check
 which tool-calling models are free today rather than trusting a model id in a README.
@@ -45,6 +45,10 @@ It exposes four cheap tools (`list_repo_files`, `outline_python_file`,
 (`cartographer://index`, `cartographer://outline`), a `repo://{path}` template, and two
 prompts. Only `map_repo` needs `OPENROUTER_API_KEY`; everything else reads the disk.
 
+`map_repo` drafts a map and stops at the same question as the command. No tool can answer
+it: you do that in a terminal. The server saves the waiting scan in the folder it was
+started in. If it cannot write there, add `--env CARTOGRAPHER_STATE_IN=/a/folder`.
+
 `map_repo` may only map the served repository. To allow others, add
 `--env CARTOGRAPHER_ALLOWED_ROOTS=/path/one:/path/two` when you register the server.
 
@@ -60,28 +64,20 @@ each tool call on stderr. It needs `OPENROUTER_API_KEY`. `docs/week-two.md` hold
 questions, an answer key written before they were asked, and the results of one run: one
 answer right, three partly right, one wrong.
 
-## Two implementations of the same scan
-
-    uv run python -m cartographer.mapper /path/to/the/repository   # three function calls
-    uv run python -m cartographer.graph /path/to/the/repository    # the same three, as a graph
-
-A test checks that both send the model the same requests. The graph also reports each step as
-it finishes, and can continue after it dies. See `docs/graph.md`.
-
 ## Approving a map
 
-A graph scan stops before it writes anything, and waits for your answer:
+A scan stops before it writes anything, and waits for your answer:
 
-    uv run python -m cartographer.graph --show /path/to/the/repository
-    uv run python -m cartographer.graph --approve /path/to/the/repository
-    uv run python -m cartographer.graph --reject "what is wrong" /path/to/the/repository
+    uv run cartographer --show /path/to/the/repository
+    uv run cartographer --approve /path/to/the/repository
+    uv run cartographer --reject "what is wrong" /path/to/the/repository
 
 You can answer later, from another terminal in the same folder. Until you do, the scan stays
 in `.cartographer/`, with source code in it. See `docs/approval.md`.
 
 ## Continuing a scan that died
 
-    uv run python -m cartographer.graph --resume /path/to/the/repository
+    uv run cartographer --resume /path/to/the/repository
 
 The unfinished scan is in `.cartographer/`, in the folder you started it from. It holds
 source code and model output. It is deleted when you approve the map, or with
@@ -101,9 +97,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 1. It is told to read Python one symbol at a time, but it still falls back to slices of a
    file. A function with `@overload` stubs is one cause: `read_symbol` calls the name
    ambiguous and offers the same name back, so the model has to use `read_file`.
-2. A graph run that dies can be continued with `--resume`, from the last finished step.
-   The step it died in is run again from its start, and exploring is one step of up to 15
-   requests. `cartographer.mapper` and the MCP server's `map_repo` still lose everything.
+2. A scan that dies can be continued with `--resume`, or by calling `map_repo` again, from the
+   last finished step. The step it died in is run again from its start, and exploring is one
+   step of up to 15 requests.
 3. One server process serves one repository, fixed by `CARTOGRAPHER_ROOT` before it
    starts; set it, or the server serves the folder it was started in. `map_repo` can also map
    repositories under `CARTOGRAPHER_ALLOWED_ROOTS`, and sends what it reads to the model
@@ -134,9 +130,11 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
     writes the map again each time. It does not check claims about files it did read. A
     second map is not always better: in one real scan it gave 4 of 37 names a wrong prefix
     that the first map did not have.
-11. Only the graph command asks a person. `cartographer.mapper` writes its map, and the MCP
-    server's `map_repo` returns it, with nobody in between. An approval says that a person
-    said yes. It does not check that the map is right.
+11. An approval says that a person said yes. It does not check that the map is right. The MCP
+    server has no tool to approve a map, but an agent that can run commands in your terminal
+    could run that one too.
+12. Nothing measures whether a map is good. One run of this graph and one of the old script,
+    with the same settings, came out about the same. See `docs/week-three.md`.
 
 ## Dev notes
 

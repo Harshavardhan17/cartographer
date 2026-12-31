@@ -50,18 +50,26 @@ def install(
     return sent
 
 
-def test_the_graph_and_the_function_send_the_same_requests_and_build_the_same_map(
+def three_calls(repo: pathlib.Path, max_turns: int) -> RepoMap:
+    """The scan as it was before the graph: three calls, one inside the other."""
+    tools.set_sandbox(repo)
+    return mapper.synthesise(
+        repo.name, mapper.evidence(agent.explore(mapper.TASK, max_turns=max_turns))
+    )
+
+
+def test_a_scan_with_nothing_to_go_back_for_sends_the_same_requests_as_three_calls(
     monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
 ) -> None:
     monkeypatch.setattr(trust, "marker", lambda: "UNTRUSTED-fixed")
     sent_by_graph = install(monkeypatch)
-    by_graph = graph.map_repo(repo, max_turns=4)
-    sent_by_function = install(monkeypatch)
-    by_function = mapper.map_repo(repo, max_turns=4)
+    by_graph = graph.SCAN.invoke(graph.start(repo, 4))["repo_map"]
+    sent_by_calls = install(monkeypatch)
+    by_calls = three_calls(repo, 4)
 
     assert len(sent_by_graph) == len(TURNS)
-    assert sent_by_graph == sent_by_function
-    assert by_graph == by_function == READ_MAP
+    assert sent_by_graph == sent_by_calls
+    assert by_graph == by_calls == READ_MAP
 
 
 def test_each_node_runs_once_and_in_order(
@@ -131,10 +139,10 @@ def test_without_a_saver_a_failed_graph_starts_again_from_the_first_node(
 ) -> None:
     install(monkeypatch, fail_at=len(TURNS))
     with pytest.raises(ConnectionError):
-        graph.map_repo(repo, max_turns=4)
+        graph.SCAN.invoke(graph.start(repo, 4))
 
     sent = install(monkeypatch)
-    graph.map_repo(repo, max_turns=4)
+    graph.SCAN.invoke(graph.start(repo, 4))
 
     assert len(sent) == len(TURNS)
 
@@ -166,23 +174,19 @@ def command(monkeypatch: pytest.MonkeyPatch, *arguments: Any) -> None:
     graph.main()
 
 
-@pytest.mark.parametrize("module", [graph, mapper])
-def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
-    module: Any,
+def test_the_command_writes_both_files_after_a_yes_and_names_its_steps(
     monkeypatch: pytest.MonkeyPatch,
     repo: pathlib.Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     install(monkeypatch)
     monkeypatch.chdir(repo)
-    monkeypatch.setattr("sys.argv", ["scan", str(repo)])
 
-    module.main()
-    if module is graph:
-        command(monkeypatch, "--approve", repo)
+    command(monkeypatch, repo)
+    command(monkeypatch, "--approve", repo)
 
     printed = capsys.readouterr()
     assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(READ_MAP)
     assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(READ_MAP)
-    assert printed.err.count("node       ") == (5 if module is graph else 0)
-    assert ("visited   1  symbols   1  open  0  asked  0" in printed.err) == (module is graph)
+    assert printed.err.count("node       ") == 5
+    assert "visited   1  symbols   1  open  0  asked  0" in printed.err
