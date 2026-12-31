@@ -109,7 +109,7 @@ runs.
 | Day 22 | [day-22.md](day-22.md) | Memory is three different problems. Stop calling it one |
 | Day 23 | [day-23.md](day-23.md) | Retrieval should be a tool, not a stage |
 | Day 24 | [day-24.md](day-24.md) | I split one repository between five agents. Count the edges first |
-| Day 25 | coming | Evals: how do you know your agent got worse? |
+| Day 25 | [day-25.md](day-25.md) | Evals: how do you know your agent got worse? |
 | Day 26 | coming | Observability: tracing a run you can actually debug |
 | Day 27 | coming | Cost control: caching, routing, and cheap-model-first |
 | Day 28 | coming | The seven ways agents fail in production |

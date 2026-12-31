@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 24. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 25. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -111,6 +111,15 @@ download yourself. See `docs/retrieval.md`.
 This is not the default. In the one real scan that was split, the agents finished reading and the
 map was never written. See `docs/parallelism.md`.
 
+## Scoring a map
+
+    uv run python -m cartographer.scoring key httpx /path/to/httpx > evals/httpx-key.json
+    uv run cartographer --show --json /path/to/httpx > map.json
+    uv run python -m cartographer.scoring score evals/httpx-key.json /path/to/httpx map.json
+
+The answers are computed from the source. In a test with two normal and two deliberately weaker
+scans, the score did not tell them apart. See `docs/evals.md`.
+
 ## Limitations
 
 Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
@@ -136,7 +145,7 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    those files have not changed. It is not shown to save anything: in one pair of scans the
    second made fewer requests and sent 80% more tokens. Text from a repository can come back
    this way, inside the fence. See `docs/memory.md`.
-7. Confidence is self-reported and unscored. There is no measurement of accuracy yet. In four
+7. Confidence is self-reported and unscored. In four
    recent maps the model marked all 104 of its findings `high`, so nothing in the scan
    depends on it.
 8. The repository it reads is untrusted input. It may only read under the root it was
@@ -157,8 +166,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 11. An approval says that a person said yes. It does not check that the map is right. The MCP
     server has no tool to approve a map, but an agent that can run commands in your terminal
     could run that one too.
-12. Nothing measures whether a map is good. One run of this graph and one of the old script,
-    with the same settings, came out about the same. See `docs/week-three.md`.
+12. The eval scores names, lines and files. It does not check if a claim is true. It did not
+    notice when the agent got 3 exploring turns and not 14, in two scans of each. See
+    `docs/evals.md`.
 13. `search_code` compares descriptions. A function without a docstring is found only by its
     name and signature, and there is always a closest answer, right or not. `search_text`
     finds text, not calls: comments and longer names match too. Of twelve fixed questions

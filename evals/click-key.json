@@ -1,0 +1,16 @@
+{
+  "package": "click",
+  "commit": "8b19813f2bfca99f1018a587a8cf54fc959f2e5d",
+  "used_names": {
+    "echo": "src/click/utils.py",
+    "command": "src/click/decorators.py",
+    "option": "src/click/decorators.py",
+    "Command": "src/click/core.py",
+    "argument": "src/click/decorators.py",
+    "group": "src/click/decorators.py",
+    "Context": "src/click/core.py",
+    "Path": "src/click/types.py",
+    "File": "src/click/types.py",
+    "Group": "src/click/core.py"
+  }
+}

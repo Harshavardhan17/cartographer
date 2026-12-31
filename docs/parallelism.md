@@ -71,7 +71,7 @@ at most 25 exploring requests.
 | | One agent | Five agents |
 |---|---|---|
 | Exploring requests, of 25 | 19 | 25 |
-| Tokens in, exploring | 1,527,663 | 578,115 |
+| Tokens in, exploring | 1,527,663 | 578,116 |
 | Files opened, of 130 | 115 | 126 |
 | Calls refused, "belongs to another agent" | 0 | 89 |
 | Tokens into the map writer, first try | 401,529 | 340,535 |
@@ -85,7 +85,7 @@ times at the same character. The scan is saved at that step. It was not run agai
 This does not show that splitting caused it. One agent failed in the same way on Day 17. The
 map writer had fewer tokens to read here than with one agent.
 
-**The five read more for less.** They opened 126 files with 578,115 tokens. The single agent opened 115 with 1,527,663. (It also opened `LICENSE.txt`, which is not among the 130.) Five short
+**The five read more for less.** They opened 126 files with 578,116 tokens. The single agent opened 115 with 1,527,663. (It also opened `LICENSE.txt`, which is not among the 130.) Five short
 conversations are sent again less often than one long one.
 
 **89 calls asked for a file of another agent.** 34 came from the agent with `README.md`, 37 from the one with `docs`, and 18 from

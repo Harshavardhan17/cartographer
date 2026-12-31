@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import json
 import pathlib
 import shlex
 import sys
@@ -280,6 +281,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--at-once", type=int, default=1, help="how many of them run together")
     parser.add_argument("--turns", type=int, default=14, help="exploring turns, for all together")
     parser.add_argument("--passes", type=int, default=2, choices=(0, 1, 2), help="second looks")
+    parser.add_argument("--json", action="store_true", help="with --show: as JSON, to score it")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--resume", action="store_true", help="continue a scan that died")
     choice.add_argument("--show", action="store_true", help="print the map that is waiting")
@@ -325,6 +327,9 @@ def answer(root: pathlib.Path, chosen: argparse.Namespace) -> None:
     if waiting is None:
         raise ScanError(f"no map of {root} is waiting for an answer")
     if chosen.show:
+        if chosen.json:
+            print(json.dumps(asdict(finished(waiting)), indent=2))
+            return
         print(shown(waiting))
         ask(root, waiting)
     elif chosen.approve:

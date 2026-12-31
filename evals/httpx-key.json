@@ -1,0 +1,16 @@
+{
+  "package": "httpx",
+  "commit": "26d48e0634e6ee9cdc0533996db289ce4b430177",
+  "used_names": {
+    "Request": "httpx/_models.py",
+    "Response": "httpx/_models.py",
+    "Client": "httpx/_client.py",
+    "MockTransport": "httpx/_transports/mock.py",
+    "URL": "httpx/_urls.py",
+    "AsyncClient": "httpx/_client.py",
+    "HTTPStatusError": "httpx/_exceptions.py",
+    "QueryParams": "httpx/_urls.py",
+    "StreamConsumed": "httpx/_exceptions.py",
+    "Timeout": "httpx/_config.py"
+  }
+}

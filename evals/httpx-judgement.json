@@ -1,0 +1,29 @@
+{
+  "repository": "encode/httpx",
+  "commit": "26d48e0634e6ee9cdc0533996db289ce4b430177",
+  "written_by": "An AI model (Claude), from the source at this commit, before the runs of Day 25",
+  "reviewed_by_a_person": false,
+  "counts_in_the_score": false,
+  "files_to_read_first": {
+    "httpx/_client.py": "Client and AsyncClient. Every request goes through send here.",
+    "httpx/_models.py": "Request, Response, Headers and Cookies, which everything else passes around.",
+    "httpx/_transports/default.py": "The only place that talks to httpcore, and so to the network.",
+    "httpx/_api.py": "httpx.get and the others. Short, and where most users start.",
+    "httpx/_config.py": "Timeout, Limits, Proxy and the TLS settings."
+  },
+  "path_of_a_request": [
+    "_api.py request",
+    "Client.request",
+    "BaseClient.build_request",
+    "Client.send",
+    "Client._send_handling_auth",
+    "Client._send_handling_redirects",
+    "Client._send_single_request",
+    "HTTPTransport.handle_request"
+  ],
+  "open_to_argument": [
+    "_config.py is here and _urls.py is not. Both are used everywhere, and one could swap them.",
+    "_auth.py is left out, although each request passes through an auth flow.",
+    "The path is the one of the normal Client. AsyncClient has the same steps with other names."
+  ]
+}
