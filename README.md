@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 10. A small MCP server now offers all four of the agent's reading tools to any MCP client, plus an index and a symbol outline of the repository, single files, and one ready-made prompt; the mapping itself still runs only from the terminal. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 11. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server and use from an editor are still to be tried. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -31,6 +31,22 @@ Requires Python 3.12 and an OpenRouter key.
 It writes `maps/click.md` and prints it. A run costs nothing on a free model; check
 which tool-calling models are free today rather than trusting a model id in a README.
 
+## Use it from your editor
+
+cartographer ships an MCP server, so an MCP client such as an editor can read a repository
+through it. It has been tested with this project's own client, not yet from an editor.
+
+    uv pip install -e ".[dev]"
+    claude mcp add --env CARTOGRAPHER_ROOT=/path/to/the/repository --transport stdio \
+        cartographer -- "$PWD/.venv/bin/cartographer-mcp"
+
+It exposes four cheap tools (`list_repo_files`, `outline_python_file`,
+`read_python_symbol`, `read_repo_file`), one expensive one (`map_repo`), two resources
+(`cartographer://index`, `cartographer://outline`), a `repo://{path}` template, and two
+prompts. Only `map_repo` needs `OPENROUTER_API_KEY`; everything else reads the disk.
+
+Protocol notes, including what the 2026-07-28 revision changed, are in `docs/mcp.md`.
+
 ## What it does
 
 Explores a repository with four tools — `list_files`, `outline`, `read_symbol` and
@@ -46,7 +62,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    file. A function with `@overload` stubs is one cause: `read_symbol` calls the name
    ambiguous and offers the same name back, so the model has to use `read_file`.
 2. A run is one shot. A rate limit or a timeout partway through loses everything.
-3. It only runs from a terminal. Nothing else can ask it a question.
+3. One server process serves one repository, fixed by `CARTOGRAPHER_ROOT` before it
+   starts. `map_repo` takes any path the process can read, and sends what it reads there to
+   the model provider. While a map runs, the other tools answer about the mapped repository.
 4. Line numbers for Python symbols come from the file's syntax tree. Other line numbers can
    still be wrong, and a right line number does not mean the code there was read: an outline
    supplies one for symbols the run never opened.

@@ -1,11 +1,38 @@
 import asyncio
 import pathlib
+import threading
+import time
 from typing import Any
 
+import httpx
 import pytest
 from mcp import Client, MCPError
 
-from cartographer import probe, server, tools
+from cartographer import agent, probe, server, tools
+from cartographer.records import Finding, RepoMap, Symbol
+
+SAMPLE_MAP = RepoMap(
+    repository="click",
+    entry_points=["src/click/core.py"],
+    key_symbols=[
+        Symbol(
+            name="Command",
+            kind="class",
+            file="src/click/core.py",
+            line=959,
+            role="the unit every command decorator produces",
+        )
+    ],
+    data_flow=["argv reaches Command.main", "a Context is built"],
+    first_change="add a ParamType subclass in src/click/types.py",
+    findings=[
+        Finding(
+            claim="core.py holds the command model",
+            evidence="src/click/core.py:959",
+            confidence="high",
+        )
+    ],
+)
 
 
 def rpc(method: str, *arguments: Any) -> Any:
@@ -71,6 +98,23 @@ def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Pat
     return tmp_path
 
 
+@pytest.fixture
+def stub_mapper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> list[tuple[pathlib.Path, int]]:
+    calls: list[tuple[pathlib.Path, int]] = []
+
+    def fake_map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
+        calls.append((root, max_turns))
+        tools.set_sandbox(root)
+        return SAMPLE_MAP
+
+    monkeypatch.setattr(tools, "SANDBOX", tmp_path.resolve())
+    monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(server.mapper, "map_repo", fake_map_repo)
+    return calls
+
+
 def test_the_docstring_is_what_reaches_the_client_as_the_description() -> None:
     description = named("list_repo_files").description
 
@@ -109,9 +153,10 @@ def test_a_refused_pattern_reaches_the_client_as_a_readable_error(repo: pathlib.
     assert "relative to the repository root" in probe.text_of(result)
 
 
-def test_the_server_advertises_the_four_read_tools() -> None:
+def test_the_server_advertises_four_cheap_tools_and_one_expensive_one() -> None:
     assert sorted(tool.name for tool in advertised_tools()) == [
         "list_repo_files",
+        "map_repo",
         "outline_python_file",
         "read_python_symbol",
         "read_repo_file",
@@ -229,3 +274,158 @@ def test_the_prompt_is_advertised_with_both_of_its_arguments() -> None:
         "name",
         "path",
     ]
+
+
+def test_map_repo_warns_about_what_it_costs_and_names_the_cheap_alternative() -> None:
+    expensive = named("map_repo")
+
+    assert "a minute or more" in expensive.description
+    assert "read_python_symbol" in expensive.description
+    assert sorted(expensive.input_schema["required"]) == ["max_turns", "root"]
+
+
+def test_map_repo_renders_the_map_it_was_given(
+    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+) -> None:
+    target = tmp_path / "click"
+    target.mkdir()
+
+    text = probe.text_of(call("map_repo", {"root": str(target), "max_turns": 6}))
+
+    assert text.startswith("# click")
+    assert "`src/click/core.py:959` **Command** (class)" in text
+    assert "1. argv reaches Command.main" in text
+    assert stub_mapper == [(target.resolve(), 6)]
+
+
+def test_map_repo_puts_back_the_root_the_other_tools_serve(
+    monkeypatch: pytest.MonkeyPatch,
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    tmp_path: pathlib.Path,
+) -> None:
+    served = tmp_path / "served"
+    other = tmp_path / "other"
+    served.mkdir()
+    other.mkdir()
+    monkeypatch.setattr(tools, "SANDBOX", served.resolve())
+
+    call("map_repo", {"root": str(other), "max_turns": 4})
+
+    assert tools.SANDBOX == served.resolve()
+
+
+def test_a_provider_failure_is_readable_and_leaves_the_served_root_alone(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    def refused(*_: Any, **__: Any) -> dict[str, Any]:
+        raise httpx.HTTPError("429 Too Many Requests")
+
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(agent, "post", refused)
+
+    result = call("map_repo", {"root": str(other), "max_turns": 4})
+
+    assert probe.failed(result) is True
+    assert "429 Too Many Requests" in probe.text_of(result)
+    assert tools.SANDBOX == repo.resolve()
+
+
+def test_a_cheap_tool_is_answered_while_a_map_is_running(
+    monkeypatch: pytest.MonkeyPatch,
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    tmp_path: pathlib.Path,
+) -> None:
+    finish = threading.Event()
+
+    def held(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
+        assert finish.wait(timeout=5)
+        return SAMPLE_MAP
+
+    async def action() -> tuple[bool, str]:
+        async with Client(server.mcp) as client:
+            arguments = {"root": str(tmp_path), "max_turns": 1}
+            mapping = asyncio.create_task(client.call_tool("map_repo", arguments))
+            await asyncio.sleep(0.05)
+            await client.call_tool("list_repo_files", {"pattern": "*.py"})
+            still_mapping = not mapping.done()
+            finish.set()
+            return still_mapping, probe.text_of(await mapping)
+
+    monkeypatch.setattr(server.mapper, "map_repo", held)
+
+    still_mapping, text = asyncio.run(action())
+
+    assert still_mapping
+    assert text.startswith("# click")
+
+
+def test_two_maps_never_run_at_the_same_time(
+    monkeypatch: pytest.MonkeyPatch,
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    tmp_path: pathlib.Path,
+) -> None:
+    running: list[pathlib.Path] = []
+    overlaps: list[int] = []
+
+    def slow(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
+        running.append(root)
+        time.sleep(0.05)
+        overlaps.append(len(running))
+        running.remove(root)
+        return SAMPLE_MAP
+
+    async def action() -> None:
+        async with Client(server.mcp) as client:
+            arguments = {"root": str(tmp_path), "max_turns": 1}
+            await asyncio.gather(*(client.call_tool("map_repo", arguments) for _ in range(2)))
+
+    monkeypatch.setattr(server.mapper, "map_repo", slow)
+
+    asyncio.run(action())
+
+    assert overlaps == [1, 1]
+
+
+def test_map_repo_clamps_a_turn_budget_it_did_not_choose(
+    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+) -> None:
+    target = tmp_path / "click"
+    target.mkdir()
+
+    call("map_repo", {"root": str(target), "max_turns": 500})
+
+    assert stub_mapper == [(target.resolve(), server.MAX_TURNS)]
+
+
+def test_map_repo_refuses_a_root_that_is_not_a_directory(
+    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+) -> None:
+    result = call("map_repo", {"root": str(tmp_path / "absent"), "max_turns": 6})
+
+    assert probe.failed(result) is True
+    assert "not a directory" in probe.text_of(result)
+    assert stub_mapper == []
+
+
+def test_map_repo_names_the_variable_when_the_server_has_no_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    result = call("map_repo", {"root": str(tmp_path), "max_turns": 6})
+
+    assert probe.failed(result) is True
+    assert "OPENROUTER_API_KEY" in probe.text_of(result)
+
+
+def test_the_onboarding_prompt_routes_to_the_cheap_path_first() -> None:
+    text = probe.prompt_text(
+        fetch_prompt("onboarding_questions", {"question": "how does argument parsing work"})
+    )
+
+    assert "how does argument parsing work" in text
+    assert "cartographer://outline" in text
+    assert "read_python_symbol" in text
+    assert "Do not call map_repo" in text

@@ -98,3 +98,25 @@ Raw JSON-RPC over stdio, `mcp` 2.4.1, 31 December 2026:
 - `ping` and `logging/setLevel` returned `-32601`, method not found.
 - A stray `print()` before `mcp.run()` reached stdout. One flushed inside the tool was diverted to
   stderr. One left in the buffer reached stdout at shutdown.
+
+## `map_repo`, tested without a model
+
+`mcp` 2.4.1, 31 December 2026. No model was called.
+
+- A slow tool written as plain `def` did not hold up other requests; the SDK runs it on a worker
+  thread. Written as `async def` with the blocking call inside, it did. With a two-second stand-in
+  for the mapper, a cheap request was answered after 0.08 s (`def`), 2.06 s (`async def`) and 0.09 s
+  (`async def` with `asyncio.to_thread`, as used here).
+- Without the `finally` in `rendered_map`, one failed map left every other tool serving the mapped
+  repository. With it, the served root comes back.
+- While a map runs, the other tools still answer about the mapped repository.
+- Launched by the SDK's own stdio client with a placeholder key set in the parent process, the
+  server did not receive the key. `map_repo` said so, and the cheap tools worked.
+- Without `CARTOGRAPHER_ROOT`, the server serves the directory it was started in.
+- `map_repo` accepts any directory the process can read, and what the agent reads there is sent to
+  the model provider. This is not limited yet.
+
+## Asked from an editor
+
+
+Not done yet.

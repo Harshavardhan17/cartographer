@@ -1,19 +1,26 @@
+import asyncio
+import os
 import pathlib
 import sys
+import threading
 from collections.abc import Callable
 from urllib.parse import quote
 
+import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import tools
+from cartographer import mapper, tools
 from cartographer.budget import source_files
+from cartographer.records import InvalidReport
 
 INDEX_URI = "cartographer://index"
 OUTLINE_URI = "cartographer://outline"
 
 MAX_INDEXED = 500
 MAX_OUTLINED = 200
+MAX_TURNS = 20
+MAPPING = threading.Lock()
 
 mcp = MCPServer("cartographer")
 
@@ -23,7 +30,7 @@ def attempt(
 ) -> str:
     try:
         return action(*arguments)
-    except tools.ToolError as error:
+    except (tools.ToolError, InvalidReport, httpx.HTTPError) as error:
         message = str(error).replace("with read_file", "with read_repo_file")
         raise refusal(message) from error
 
@@ -76,6 +83,36 @@ def read_repo_file(path: str, start: int, end: int) -> str:
     told you a definition is too long to return whole. Returns at most 400 lines.
     """
     return attempt(tools.read_file, path, start, end)
+
+
+def rendered_map(root: pathlib.Path, max_turns: int) -> str:
+    with MAPPING:
+        previous = tools.SANDBOX
+        try:
+            return mapper.render(mapper.map_repo(root, max_turns=max_turns))
+        finally:
+            tools.set_sandbox(previous)
+
+
+@mcp.tool()
+async def map_repo(root: str, max_turns: int) -> str:
+    """Explore a repository from scratch and return a full onboarding map: entry points,
+    the symbols that carry the weight, how data moves, where a first change would go, and
+    the evidence behind each claim. Takes an absolute path to a repository on this
+    machine, and a turn budget between 1 and 20 - higher values are clamped. This is the
+    expensive tool: it makes many model calls and takes a minute or more. For a question
+    about one file or one symbol, use outline_python_file and read_python_symbol instead.
+    """
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        raise ToolError(
+            "OPENROUTER_API_KEY is not set in this server's environment. A server launched "
+            "by an editor may not inherit your shell's exports."
+        )
+    target = pathlib.Path(root).expanduser().resolve()
+    if not target.is_dir():
+        raise ToolError(f"{root} is not a directory")
+    budget = min(max(max_turns, 1), MAX_TURNS)
+    return await asyncio.to_thread(attempt, rendered_map, target, budget)
 
 
 @mcp.resource(INDEX_URI)
@@ -139,6 +176,22 @@ def explain_symbol(path: str, name: str) -> str:
         f"depends on it, and what would break if it were deleted. Cite the line numbers "
         f"the tool returned. Where the code does not tell you, say so rather than "
         f"guessing."
+    )
+
+
+@mcp.prompt()
+def onboarding_questions(question: str) -> str:
+    """Answer a newcomer's question about this repository, grounded in the code."""
+    return (
+        f"Question about this repository: {question}\n\n"
+        f"Attach {OUTLINE_URI} first. It is every symbol in the repository with its line "
+        f"range, and it will usually tell you which file to open. Then use "
+        f"outline_python_file and read_python_symbol to read only the definitions you "
+        f"need, and read_repo_file for anything that is not Python.\n\n"
+        f"Answer with file paths and the line numbers the tools returned. Where the "
+        f"repository does not answer the question, say so; do not fill the gap. Do not "
+        f"call map_repo unless the question is asking for a whole overview - it is slow "
+        f"and it spends model tokens."
     )
 
 

@@ -11,6 +11,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 
+[project.scripts]
+cartographer-mcp = "cartographer.server:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
