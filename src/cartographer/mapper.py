@@ -95,9 +95,9 @@ def map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
     return synthesise(root.name, evidence(explore(TASK, max_turns=max_turns)))
 
 
-def main() -> None:
+def opening(module: str) -> pathlib.Path:
     if len(sys.argv) != 2:
-        sys.exit("usage: python -m cartographer.mapper REPO_ROOT")
+        sys.exit(f"usage: python -m {module} REPO_ROOT")
     root = pathlib.Path(sys.argv[1]).resolve()
     if not root.is_dir():
         sys.exit(f"{root} is not a directory")
@@ -107,8 +107,10 @@ def main() -> None:
     print(f"size       {files} source files, {characters} characters", file=sys.stderr)
     print(f"config     {SAMPLING}", file=sys.stderr)
     print(f"toolset    {', '.join(tools.advertised())}", file=sys.stderr)
+    return root
 
-    repo_map = map_repo(root)
+
+def save(root: pathlib.Path, repo_map: RepoMap) -> None:
     markdown = render(repo_map)
 
     MAPS.mkdir(exist_ok=True)
@@ -118,6 +120,11 @@ def main() -> None:
     print(markdown)
     print(f"wrote maps/{root.name}.md", file=sys.stderr)
     print(f"[meter] {METER}", file=sys.stderr)
+
+
+def main() -> None:
+    root = opening("cartographer.mapper")
+    save(root, map_repo(root))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,154 @@
+import json
+import pathlib
+from dataclasses import asdict
+from typing import Any
+
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+
+from cartographer import agent, graph, mapper, tools, trust
+from test_mapper import SAMPLE
+
+TURNS: list[dict[str, Any]] = [
+    {
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "list_files", "arguments": '{"pattern": "*.py"}'},
+            }
+        ],
+    },
+    {"content": "src/app.py is the entry point"},
+    {"content": json.dumps(asdict(SAMPLE))},
+]
+
+
+def install(monkeypatch: pytest.MonkeyPatch, fail_at: int | None = None) -> list[Any]:
+    """Script the model. Request number fail_at raises once; every request is recorded."""
+    remaining = list(TURNS)
+    sent: list[Any] = []
+
+    def fake_post(messages: list[Any], **keywords: Any) -> dict[str, Any]:
+        sent.append(json.loads(json.dumps([messages, keywords])))
+        if len(sent) == fail_at:
+            raise ConnectionError("dropped on purpose")
+        return {"choices": [{"message": remaining.pop(0)}]}
+
+    monkeypatch.setattr(agent, "post", fake_post)
+    monkeypatch.setattr(mapper, "post", fake_post)
+    return sent
+
+
+def test_the_graph_and_the_function_send_the_same_requests_and_build_the_same_map(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    monkeypatch.setattr(trust, "marker", lambda: "UNTRUSTED-fixed")
+    sent_by_graph = install(monkeypatch)
+    by_graph = graph.map_repo(repo, max_turns=4)
+    sent_by_function = install(monkeypatch)
+    by_function = mapper.map_repo(repo, max_turns=4)
+
+    assert len(sent_by_graph) == 3
+    assert sent_by_graph == sent_by_function
+    assert by_graph == by_function == SAMPLE
+
+
+def test_each_node_runs_once_and_in_order(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch)
+
+    updates = list(graph.SCAN.stream(graph.start(repo, 4), stream_mode="updates"))
+
+    assert [list(update) for update in updates] == [["explore"], ["digest"], ["synthesise"]]
+
+
+def test_the_state_hands_each_node_what_the_last_one_wrote(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch)
+
+    final = graph.SCAN.invoke(graph.start(repo, 4))
+
+    roles = [message["role"] for message in final["transcript"]]
+    assert roles == ["system", "user", "assistant", "tool", "assistant"]
+    assert '--- list_files({"pattern": "*.py"}) ---' in final["digest"]
+    assert final["repo_map"] == SAMPLE
+
+
+def test_the_first_node_points_the_tools_at_the_root_the_state_names(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch)
+    monkeypatch.setattr(tools, "SANDBOX", (repo / "src").resolve())
+
+    graph.SCAN.invoke(graph.start(repo, 4))
+
+    assert tools.SANDBOX == repo.resolve()
+
+
+def test_an_initial_state_missing_a_key_fails_at_the_node_that_needs_it(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch)
+    incomplete = dict(graph.start(repo, 4))
+    del incomplete["max_turns"]
+
+    with pytest.raises(KeyError, match="max_turns"):
+        graph.SCAN.invoke(incomplete)
+
+
+def test_without_a_saver_a_failed_graph_starts_again_from_the_first_node(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    install(monkeypatch, fail_at=3)
+    with pytest.raises(ConnectionError):
+        graph.map_repo(repo, max_turns=4)
+
+    sent = install(monkeypatch)
+    graph.map_repo(repo, max_turns=4)
+
+    assert len(sent) == 3
+
+
+def test_with_a_saver_the_same_graph_repeats_only_the_step_that_failed(
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
+) -> None:
+    saved_scan = graph.BUILDER.compile(checkpointer=InMemorySaver())
+    config: Any = {"configurable": {"thread_id": "one-scan"}}
+    sent = install(monkeypatch, fail_at=3)
+    with pytest.raises(ConnectionError):
+        saved_scan.invoke(graph.start(repo, 4), config)
+    assert saved_scan.get_state(config).next == ("synthesise",)
+
+    final = saved_scan.invoke(None, config)
+
+    assert len(sent) == 4
+    assert sent[3] == sent[2]
+    assert final["repo_map"] == SAMPLE
+
+
+def test_a_scan_that_wrote_no_map_is_an_error_and_not_an_empty_result() -> None:
+    with pytest.raises(RuntimeError, match="without producing a map"):
+        graph.finished({"transcript": [], "digest": ""})
+
+
+@pytest.mark.parametrize("module", [graph, mapper])
+def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
+    module: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    repo: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install(monkeypatch)
+    monkeypatch.setattr(mapper, "MAPS", repo / "maps")
+    monkeypatch.setattr("sys.argv", ["scan", str(repo)])
+
+    module.main()
+
+    printed = capsys.readouterr()
+    assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(SAMPLE)
+    assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(SAMPLE)
+    assert printed.err.count("node       ") == (3 if module is graph else 0)

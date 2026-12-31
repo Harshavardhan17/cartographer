@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 14. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 15. The scan now also runs as a LangGraph graph, with the same requests and no new abilities yet; see `docs/graph.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -60,6 +60,14 @@ each tool call on stderr. It needs `OPENROUTER_API_KEY`. `docs/week-two.md` hold
 questions, an answer key written before they were asked, and the results of one run: one
 answer right, three partly right, one wrong.
 
+## Two implementations of the same scan
+
+    uv run python -m cartographer.mapper /path/to/the/repository   # three function calls
+    uv run python -m cartographer.graph /path/to/the/repository    # the same three, as a graph
+
+A test checks that both send the model the same requests. The graph also reports each step as
+it finishes. Neither can resume a failed run yet. See `docs/graph.md`.
+
 ## What it does
 
 Explores a repository with four tools — `list_files`, `outline`, `read_symbol` and
@@ -98,8 +106,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
    without warning, and a long map fails as invalid JSON.
 10. Control flow is a straight line: explore, digest, synthesise. It cannot go back for more
-    context on a file it did not understand. With entries 2 and 6, that is one problem seen
-    three ways.
+    context on a file it did not understand. `cartographer.graph` runs the same line as three
+    named steps, which makes a way back possible but does not add one. With entries 2 and 6,
+    that is one problem seen three ways.
 
 ## Dev notes
 
