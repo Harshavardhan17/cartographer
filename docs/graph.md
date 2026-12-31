@@ -13,7 +13,8 @@ Docs: https://docs.langchain.com/oss/python/langgraph/overview
 | `digest` | `transcript` | `digest` |
 | `synthesise` | `root`, `digest` | `repo_map` |
 
-`START -> explore -> digest -> synthesise -> END`. No branches and no cycles.
+`START -> explore -> digest -> synthesise -> END`, when this was written. There is now one branch after `synthesise`;
+see `docs/routing.md`.
 
 ## Installed when this was written
 
@@ -55,7 +56,7 @@ default cap of 2,048, so at the default they would have been cut off.
 ## The same scan, and how that is checked
 
 With the model scripted and the random fence marker fixed, the graph and the function send the same three
-requests, byte for byte, and build the same map. Comparing maps alone would prove little, because a scripted
+requests, byte for byte, and build the same map. That holds when the scan does not go back for more. Comparing maps alone would prove little, because a scripted
 model returns the same map whatever it is asked.
 
 The server still calls `mapper.map_repo`, inside its lock, and puts the read root back afterwards. The graph

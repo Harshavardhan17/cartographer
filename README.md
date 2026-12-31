@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 16. The scan also runs as a LangGraph graph, with the same requests; see `docs/graph.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 17. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back once to read it; see `docs/routing.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -96,8 +96,8 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    supplies one for symbols the run never opened.
 6. Nothing carries between runs. Mapping the same repository twice shares no work.
 7. Confidence is self-reported and unscored. There is no measurement of accuracy yet. In four
-   recent maps the model marked all 104 of its findings `high`, so in the one real scan
-   that listed open questions, the list was empty.
+   recent maps the model marked all 104 of its findings `high`, so nothing in the scan
+   depends on it.
 8. The repository it reads is untrusted input. It may only read under the root it was
    launched against plus anything in `CARTOGRAPHER_ALLOWED_ROOTS`, it will not open
    dot-prefixed paths or unrecognised suffixes, and repository text is fenced with a
@@ -106,11 +106,11 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
    file is still readable. See `docs/security.md`.
 9. Every reply is capped at 2048 output tokens unless you raise
    `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
-   without warning, and a long map fails as invalid JSON.
-10. Control flow is a straight line: explore, digest, synthesise. The state now records what
-    was read and what the map is unsure of, but nothing acts on it, so there is still no way
-    back to a file the model did not understand. With entries 2 and 6, that is one problem
-    seen three ways.
+   without warning, and a long map fails as invalid JSON. One map of click did not fit in
+   8192 either, and the repair attempts were cut off at the same place.
+10. The scan can go back once, to read files the map names but nobody opened. What it learns
+    does not reach the map: nothing writes the map again afterwards, even when the second look
+    finds a mistake in it.
 
 ## Dev notes
 

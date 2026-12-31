@@ -58,7 +58,8 @@ This is not a fault in the project's graph. No key in it is written by two steps
     state      messages  85  visited   6  symbols  35  open  0  asked  0
 
 **`open` is 0 because the model marked all 49 of its findings `high`.** In the four maps written on Day 15 and
-Day 16, 104 findings of 104 are `high`. `questions` is only as good as the model's willingness to say it is
+Day 16, 104 findings of 104 are `high`. (`questions` came from low-confidence findings then. It now lists symbols in
+files that were never read; see `docs/routing.md`.) `questions` is only as good as the model's willingness to say it is
 unsure, and in those four maps it never was.
 
 ## Why not MessagesState

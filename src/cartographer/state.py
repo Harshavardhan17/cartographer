@@ -51,11 +51,12 @@ def files_read(messages: list[Message]) -> list[str]:
     return union([], paths)
 
 
-def open_questions(repo_map: RepoMap) -> list[str]:
+def open_questions(repo_map: RepoMap, visited: list[str]) -> list[str]:
+    read = {pathlib.PurePosixPath(path) for path in visited}
     return [
-        f"{finding.evidence} - {finding.claim}"
-        for finding in repo_map.findings
-        if finding.confidence != "high"
+        f"{found.file}:{found.line} {found.name} - {found.role}"
+        for found in repo_map.key_symbols
+        if pathlib.PurePosixPath(found.file) not in read
     ]
 
 

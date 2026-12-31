@@ -26,6 +26,17 @@ from an entry point to the work, and where a first change would most likely go.
 Read enough to be specific about paths and line numbers.
 """
 
+FOLLOW_UP = """A map of this repository names the symbols below, but nobody opened the files
+they are in. Check them.
+
+Read each symbol where the map says it is. Say whether its name, its line and its
+description match the code, and quote the line that shows it. If it is not there, say so.
+
+Check only these. Do not map the rest of the repository again.
+
+{questions}
+"""
+
 
 def evidence(messages: list[Message]) -> str:
     label = trust.marker()

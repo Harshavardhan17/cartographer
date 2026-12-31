@@ -75,8 +75,13 @@ def test_files_read_counts_only_reads_that_returned_something() -> None:
     assert files_read(messages) == ["read.py"]
 
 
-def test_open_questions_picks_up_only_what_the_map_is_unsure_of() -> None:
-    assert open_questions(SAMPLE) == ["not shown in the notes - plugins load lazily"]
+def test_open_questions_are_the_symbols_in_files_that_were_never_read() -> None:
+    asked = (
+        "src/click/core.py:190 BaseCommand - the unit every command decorator eventually produces"
+    )
+
+    assert open_questions(SAMPLE, ["src/click/types.py"]) == [asked]
+    assert open_questions(SAMPLE, ["./src/click/core.py"]) == []
 
 
 def test_the_same_two_writes_merge_differently_in_each_key() -> None:

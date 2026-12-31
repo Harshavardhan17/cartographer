@@ -1,28 +1,39 @@
 import json
 import pathlib
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from cartographer import agent, graph, mapper, tools, trust
+from cartographer.records import RepoMap
 from test_client import call_of
 from test_mapper import SAMPLE
 
 READ_APP = '{"path": "src/app.py", "start": 1, "end": 5}'
 
+
+def map_naming(path: str) -> RepoMap:
+    return replace(SAMPLE, key_symbols=[replace(SAMPLE.key_symbols[0], file=path)])
+
+
+READ_MAP = map_naming("src/app.py")
 TURNS: list[dict[str, Any]] = [
     {"content": None, "tool_calls": [call_of("call_1", "list_files", '{"pattern": "*.py"}')]},
     {"content": None, "tool_calls": [call_of("call_2", "read_file", READ_APP)]},
     {"content": "src/app.py is the entry point"},
-    {"content": json.dumps(asdict(SAMPLE))},
+    {"content": json.dumps(asdict(READ_MAP))},
 ]
 
 
-def install(monkeypatch: pytest.MonkeyPatch, fail_at: int | None = None) -> list[Any]:
+def install(
+    monkeypatch: pytest.MonkeyPatch,
+    fail_at: int | None = None,
+    turns: list[dict[str, Any]] = TURNS,
+) -> list[Any]:
     """Script the model. Request number fail_at raises once; every request is recorded."""
-    remaining = list(TURNS)
+    remaining = list(turns)
     sent: list[Any] = []
 
     def fake_post(messages: list[Any], **keywords: Any) -> dict[str, Any]:
@@ -47,7 +58,7 @@ def test_the_graph_and_the_function_send_the_same_requests_and_build_the_same_ma
 
     assert len(sent_by_graph) == len(TURNS)
     assert sent_by_graph == sent_by_function
-    assert by_graph == by_function == SAMPLE
+    assert by_graph == by_function == READ_MAP
 
 
 def test_each_node_runs_once_and_in_order(
@@ -70,10 +81,10 @@ def test_the_state_hands_each_node_what_the_last_one_wrote(
     roles = [message["role"] for message in final["transcript"]]
     assert roles == ["system", "user", "assistant", "tool", "assistant", "tool", "assistant"]
     assert '--- list_files({"pattern": "*.py"}) ---' in final["digest"]
-    assert final["repo_map"] == SAMPLE
+    assert final["repo_map"] == READ_MAP
 
 
-def test_the_scan_records_what_it_read_and_what_it_still_does_not_know(
+def test_the_scan_records_what_it_read_and_the_symbols_it_named(
     monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path
 ) -> None:
     install(monkeypatch)
@@ -81,9 +92,8 @@ def test_the_scan_records_what_it_read_and_what_it_still_does_not_know(
     final = graph.SCAN.invoke(graph.start(repo, 4))
 
     assert final["visited"] == ["src/app.py"]
-    assert final["symbols"] == SAMPLE.key_symbols
-    assert final["questions"] == ["not shown in the notes - plugins load lazily"]
-    assert final["asked"] == final["questions"]
+    assert final["symbols"] == READ_MAP.key_symbols
+    assert final["questions"] == final["asked"] == []
 
 
 def test_the_first_node_points_the_tools_at_the_root_the_state_names(
@@ -135,7 +145,7 @@ def test_with_a_saver_the_same_graph_repeats_only_the_step_that_failed(
 
     assert len(sent) == len(TURNS) + 1
     assert sent[-1] == sent[-2]
-    assert final["repo_map"] == SAMPLE
+    assert final["repo_map"] == READ_MAP
 
 
 def test_a_scan_that_wrote_no_map_is_an_error_and_not_an_empty_result() -> None:
@@ -157,7 +167,7 @@ def test_both_commands_write_the_same_files_and_only_the_graph_names_its_steps(
     module.main()
 
     printed = capsys.readouterr()
-    assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(SAMPLE)
-    assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(SAMPLE)
+    assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(READ_MAP)
+    assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(READ_MAP)
     assert printed.err.count("node       ") == (3 if module is graph else 0)
-    assert ("visited   1  symbols   1  open  1  asked  1" in printed.err) == (module is graph)
+    assert ("visited   1  symbols   1  open  0  asked  0" in printed.err) == (module is graph)
