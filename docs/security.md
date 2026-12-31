@@ -99,3 +99,8 @@ With the real server over stdio, on a throwaway repository holding fake secrets.
   sharing its prefix were refused with the same wording.
 - `.env`, `.git/config`, a link named `notes.md` pointing at `.env`, a link leading outside, and
   `key.pem` were refused. `credentials.json` was readable: that is the known gap above.
+
+## Text that comes back later
+
+Memory gives repository text a second way into a prompt, in a later scan. It passes the same root and file checks, and comes
+back inside a fence. See `docs/memory.md`.

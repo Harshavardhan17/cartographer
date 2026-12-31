@@ -106,7 +106,7 @@ runs.
 | Day 19 | [day-19.md](day-19.md) | How an agent survives being killed halfway |
 | Day 20 | [day-20.md](day-20.md) | Interrupt, inspect, resume: keeping a human in the loop |
 | Day 21 | [day-21.md](day-21.md) | The whole explorer, rebuilt as a graph with an approval gate |
-| Day 22 | coming | Memory is three different problems. Stop calling it one |
+| Day 22 | [day-22.md](day-22.md) | Memory is three different problems. Stop calling it one |
 | Day 23 | coming | Retrieval is a tool the agent calls, not a stage it sits inside |
 | Day 24 | coming | Multi-agent is usually a mistake. Here is when it is not |
 | Day 25 | coming | Evals: how do you know your agent got worse? |

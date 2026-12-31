@@ -3,6 +3,7 @@ import contextlib
 import pathlib
 import shlex
 import sys
+import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict
 from typing import Any, Literal
@@ -12,16 +13,27 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from cartographer import agent, checkpoints, mapper, revisions, tools
+from cartographer import agent, checkpoints, mapper, memory, revisions, tools
 from cartographer.budget import METER
 from cartographer.records import RepoMap
-from cartographer.state import Scan, files_read, open_questions, start, union
+from cartographer.state import Scan, open_questions, parts_read, start, union
 
 
 def explore_repo(state: Scan) -> dict[str, Any]:
     tools.set_sandbox(pathlib.Path(state["root"]))
-    messages = agent.explore(mapper.TASK, max_turns=state["max_turns"])
-    return {"transcript": messages, "visited": files_read(messages)}
+    remembered = memory.recall(pathlib.Path(state["root"])) if state["gated"] else ""
+    task = f"{mapper.TASK}\n{remembered}" if remembered else mapper.TASK
+    return look(state, task)
+
+
+def look(state: Scan, task: str) -> dict[str, Any]:
+    began = time.time()
+    messages = agent.explore(task, max_turns=state["max_turns"])
+    parts = parts_read(messages)
+    prints = memory.fingerprints(list(parts), since=began)
+    if state["gated"]:
+        memory.visit(state["root"], parts, prints)
+    return {"transcript": messages, "visited": list(parts), "prints": prints}
 
 
 def digest_transcript(state: Scan) -> dict[str, Any]:
@@ -49,12 +61,10 @@ def expand_context(state: Scan) -> dict[str, Any]:
         task = mapper.FOLLOW_UP.format(questions="\n".join(f"- {q}" for q in state["questions"]))
     else:
         task = mapper.REVIEW.format(note=state["notes"][-1])
-    messages = agent.explore(task, max_turns=state["max_turns"])
-    read = files_read(messages)
+    seen = look(state, task)
     return {
-        "transcript": messages,
-        "visited": read,
-        "questions": open_questions(finished(state), union(state["visited"], read)),
+        **seen,
+        "questions": open_questions(finished(state), union(state["visited"], seen["visited"])),
         "passes": 1,
     }
 
@@ -92,6 +102,7 @@ def approve_map(state: Scan) -> Command[Literal["publish", "expand", "__end__"]]
 
 
 def publish_map(state: Scan) -> dict[str, Any]:
+    memory.conclude(state, finished(state))
     mapper.save(pathlib.Path(state["root"]), finished(state))
     return {}
 
@@ -224,6 +235,8 @@ def arguments() -> argparse.Namespace:
     choice.add_argument("--resume", action="store_true", help="continue a scan that died")
     choice.add_argument("--show", action="store_true", help="print the map that is waiting")
     choice.add_argument("--approve", action="store_true", help="write that map to maps/")
+    choice.add_argument("--memory", action="store_true", help="print what the next scan is told")
+    choice.add_argument("--forget", action="store_true", help="delete that memory")
     choice.add_argument("--reject", metavar="NOTE", help="send it back once, with your reason")
     return parser.parse_args()
 
@@ -236,6 +249,10 @@ def main() -> None:
             answer(root, chosen)
         elif chosen.resume:
             carry_on(root)
+        elif chosen.memory:
+            print(memory.recall(root) or f"nothing is remembered about {root}")
+        elif chosen.forget:
+            print(f"deleted {memory.forget(root)} notes about {root}")
         elif waiting := waiting_map(root):
             ask(root, waiting)
             raise ScanError("this scan is waiting for an answer")

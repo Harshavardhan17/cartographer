@@ -1,16 +1,25 @@
 import pathlib
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import pytest
 
-from cartographer import tools
+from cartographer import memory, tools
 
 APP = 'VALUE = 1\n\n\ndef greet(name: str) -> str:\n    return f"hello {name}"\n'
 
 
 def git(root: pathlib.Path, *arguments: str) -> None:
     subprocess.run(("git", "-C", str(root), *arguments), check=True, capture_output=True)
+
+
+@pytest.fixture(autouse=True)
+def nothing_left_behind() -> Iterator[None]:
+    """A test that remembers must run in a folder of its own."""
+    left = pathlib.Path.cwd() / memory.DATABASE
+    before = left.exists()
+    yield
+    assert left.exists() == before
 
 
 @pytest.fixture

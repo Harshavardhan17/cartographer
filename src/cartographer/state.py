@@ -26,6 +26,12 @@ def by_location(left: list[Symbol], right: list[Symbol]) -> list[Symbol]:
     return list(merged.values())
 
 
+def same_or_nothing(left: dict[str, str], right: dict[str, str]) -> dict[str, str]:
+    """A file that changed between two looks has no one content to remember."""
+    changed = {path: "" for path in left.keys() & right.keys() if left[path] != right[path]}
+    return left | right | changed
+
+
 class Scan(TypedDict):
     root: str
     max_turns: int
@@ -35,6 +41,7 @@ class Scan(TypedDict):
     commit: str
     transcript: Annotated[list[Message], operator.add]
     visited: Annotated[list[str], union]
+    prints: Annotated[dict[str, str], same_or_nothing]
     symbols: Annotated[list[Symbol], by_location]
     asked: Annotated[list[str], operator.add]
     notes: Annotated[list[str], operator.add]
@@ -45,17 +52,31 @@ class Scan(TypedDict):
     repo_map: RepoMap | None
 
 
-def files_read(messages: list[Message]) -> list[str]:
+def lines_shown(result: str) -> str:
+    """The range in the first line of the result. The request may leave it out."""
+    header = result.partition("\n")[0]
+    return "lines " + header.rpartition(" lines ")[2].partition(" of ")[0]
+
+
+def parts_read(messages: list[Message]) -> dict[str, list[str]]:
+    """Each file that was opened, with the symbols or lines that came back."""
     requested: dict[str, str] = {}
-    paths: list[str] = []
+    parts: dict[str, list[str]] = {}
     for message in messages:
         for call in message.get("tool_calls") or []:
             if call["function"]["name"] in READS:
                 requested[call["id"]] = call["function"].get("arguments") or "{}"
         arguments = requested.get(message.get("tool_call_id", ""))
         if arguments is not None and not str(message["content"]).startswith("error:"):
-            paths.append(json.loads(arguments)["path"])
-    return union([], paths)
+            asked = json.loads(arguments)
+            part = asked.get("name") or lines_shown(str(message["content"]))
+            path = pathlib.PurePosixPath(asked["path"]).as_posix()
+            parts.setdefault(path, []).append(part)
+    return parts
+
+
+def files_read(messages: list[Message]) -> list[str]:
+    return list(parts_read(messages))
 
 
 def open_questions(repo_map: RepoMap, visited: list[str]) -> list[str]:
@@ -84,6 +105,7 @@ def start(
         "commit": commit,
         "transcript": [],
         "visited": [],
+        "prints": {},
         "symbols": [],
         "asked": [],
         "notes": [],

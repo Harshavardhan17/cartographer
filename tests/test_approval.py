@@ -44,7 +44,9 @@ def test_a_finished_map_waits_and_nothing_is_written(
     assert "Nothing has been written" in printed.err
 
 
-def test_the_question_carries_the_whole_map(repo: pathlib.Path, monkeypatch: Any) -> None:
+def test_the_question_carries_the_whole_map(
+    desk: pathlib.Path, repo: pathlib.Path, monkeypatch: Any
+) -> None:
     compiled: Any = graph.BUILDER.compile(checkpointer=InMemorySaver())
     config = checkpoints.run_config("one", 16)
     install(monkeypatch, turns=UNREAD_TURNS)
@@ -182,7 +184,7 @@ def test_a_scan_nobody_can_answer_does_not_ask_and_writes_nothing(
 
 
 def test_the_compile_option_stops_without_a_question(
-    repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     compiled: Any = graph.BUILDER.compile(
         checkpointer=InMemorySaver(), interrupt_before=["approve"]

@@ -6,7 +6,7 @@ import httpx
 import pytest
 from mcp import Client
 
-from cartographer import agent, checkpoints, graph, mapper, probe, server, tools
+from cartographer import agent, checkpoints, graph, mapper, memory, probe, server, tools
 from test_graph import READ_MAP, TURNS, command, install
 from test_server import advertised_tools, answered, ask, call, resources, templates
 
@@ -161,4 +161,29 @@ def test_a_scan_never_replaces_a_map_that_is_waiting(
         with pytest.raises(graph.ScanError, match="already waiting"):
             graph.scan(served, 4, "one", carry_on=carry_on)
 
+    assert sent == []
+
+
+def test_a_map_from_the_server_leaves_notes_and_no_claims(
+    served: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call("map_repo", answered(served))
+
+    told = memory.recall(served)
+
+    assert "- src/app.py: lines 1-5" in told
+    assert memory.CONCLUDED not in told
+
+
+def test_memory_of_a_folder_the_server_may_not_read_stays_unread(
+    served: pathlib.Path, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    call("map_repo", answered(served))
+    monkeypatch.setattr(server, "SERVING", tmp_path / "elsewhere")
+    monkeypatch.setattr(memory, "recall", lambda _: pytest.fail("memory was read"))
+    sent = install(monkeypatch)
+
+    result = call("map_repo", ask(served))
+
+    assert "is not under a root this server may read" in probe.text_of(result)
     assert sent == []

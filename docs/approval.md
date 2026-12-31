@@ -13,7 +13,7 @@ Run them in the folder where the scan was started. Docs: https://docs.langchain.
 
 | Answer | Requests to the model | Then |
 |---|---|---|
-| approve | 0 | this exact map is written to `maps/`, and the saved scan is deleted |
+| approve | 0 | this exact map is written to `maps/`, its claims are remembered (`docs/memory.md`), and the saved scan is deleted |
 | reject, with a reason | at most 18 | one more look at the code, one new map, and the same question again |
 | none | 0 | it waits, for as long as the file is there |
 

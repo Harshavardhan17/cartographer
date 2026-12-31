@@ -22,7 +22,7 @@ holds source code from the scanned repository and everything the model wrote.** 
 - The agent's file tools do not list it and refuse to open it.
 - A finished scan also waits here for a person's answer; see `docs/approval.md`. When the map has been approved and
   written, the saved scan is deleted and its space in the file is overwritten.
-- To delete everything yourself: `rm -r .cartographer`. Do it if you will not continue an unfinished scan. There may be
+- To delete everything yourself, the memory in `docs/memory.md` too: `rm -r .cartographer`. Do it if you will not continue an unfinished scan. There may be
   `-wal` and `-shm` files next to the database after a kill, and they hold data too.
 
 ## Killed for real

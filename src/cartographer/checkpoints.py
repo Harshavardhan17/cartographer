@@ -30,17 +30,23 @@ def run_config(thread: str, recursion_limit: int) -> RunnableConfig:
 
 
 @contextlib.contextmanager
-def durable_saver(database: pathlib.Path) -> Iterator[SqliteSaver]:
+def private_database(database: pathlib.Path) -> Iterator[sqlite3.Connection]:
     try:
         database.parent.mkdir(mode=0o700, exist_ok=True)
         database.parent.joinpath(".gitignore").write_text("*\n")
         opened = sqlite3.connect(database, check_same_thread=False)
     except (OSError, sqlite3.Error) as error:
         raise CheckpointError(
-            f"a scan cannot be saved in {database.parent.absolute()} ({error}). "
+            f"nothing can be saved in {database.parent.absolute()} ({error}). "
             f"Set {STATE_VARIABLE} to a folder you can write to"
         ) from error
     with contextlib.closing(opened) as connection:
         connection.execute("PRAGMA secure_delete = ON")
+        yield connection
+
+
+@contextlib.contextmanager
+def durable_saver(database: pathlib.Path) -> Iterator[SqliteSaver]:
+    with private_database(database) as connection:
         serde = JsonPlusSerializer(allowed_msgpack_modules=SAVED_TYPES)
         yield SqliteSaver(connection, serde=serde)

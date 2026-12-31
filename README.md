@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 21. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 22. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server is still to be tried, and no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -81,7 +81,16 @@ in `.cartographer/`, with source code in it. See `docs/approval.md`.
 
 The unfinished scan is in `.cartographer/`, in the folder you started it from. It holds
 source code and model output. It is deleted when you approve the map, or with
-`rm -r .cartographer`. See `docs/durability.md`.
+`rm -r .cartographer`, which deletes the memory below too. See `docs/durability.md`.
+
+## What it remembers
+
+    uv run cartographer --memory /path/to/the/repository    # print what the next scan is told
+    uv run cartographer --forget /path/to/the/repository    # delete it
+
+Every scan notes which files it opened. The claims of a map are kept only after you approve it.
+A note is not used once its file has changed. Everything is in `.cartographer/memory.sqlite`.
+See `docs/memory.md`.
 
 ## What it does
 
@@ -111,7 +120,10 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 5. Line numbers for Python symbols come from the file's syntax tree. Other line numbers can
    still be wrong, and a right line number does not mean the code there was read: an outline
    supplies one for symbols the run never opened.
-6. Nothing carries between runs. Mapping the same repository twice shares no work.
+6. The next scan is told which files were opened and what an approved map claimed, as long as
+   those files have not changed. It is not shown to save anything: in one pair of scans the
+   second made fewer requests and sent 80% more tokens. Text from a repository can come back
+   this way, inside the fence. See `docs/memory.md`.
 7. Confidence is self-reported and unscored. There is no measurement of accuracy yet. In four
    recent maps the model marked all 104 of its findings `high`, so nothing in the scan
    depends on it.
