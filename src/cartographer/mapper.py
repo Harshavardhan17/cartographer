@@ -105,6 +105,7 @@ def main() -> None:
     print(f"repository {root}", file=sys.stderr)
     print(f"size       {files} source files, {characters} characters", file=sys.stderr)
     print(f"config     {SAMPLING}", file=sys.stderr)
+    print(f"toolset    {', '.join(tools.advertised())}", file=sys.stderr)
 
     repo_map = map_repo(root)
     markdown = render(repo_map)

@@ -59,3 +59,42 @@ def test_dispatch_turns_a_raising_tool_into_a_message(repo: pathlib.Path) -> Non
 
     assert result.startswith("error:")
     assert "not a readable file" in result
+
+
+def test_the_symbol_toolset_puts_outline_in_front_of_read_file() -> None:
+    names = [schema["function"]["name"] for schema in tools.SYMBOL_TOOLS]
+
+    assert names == ["list_files", "outline", "read_symbol", "read_file"]
+    assert names.index("outline") < names.index("read_file")
+
+
+def test_the_coarse_toolset_is_still_exactly_the_two_tools_it_replaced() -> None:
+    assert [schema["function"]["name"] for schema in tools.COARSE_TOOLS] == [
+        "list_files",
+        "read_file",
+    ]
+
+
+def test_every_tool_describes_itself_and_all_of_its_parameters() -> None:
+    for schema in tools.SYMBOL_TOOLS:
+        function = schema["function"]
+        assert len(function["description"]) > 120, function["name"]
+        assert function["parameters"]["additionalProperties"] is False
+        for field, spec in function["parameters"]["properties"].items():
+            assert spec["description"], f"{function['name']}.{field} has no description"
+
+
+def test_dispatch_refuses_a_tool_the_current_toolset_does_not_advertise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tools, "TOOL_SCHEMAS", tools.toolset("coarse"))
+
+    result = tools.dispatch("read_symbol", '{"path": "app.py", "name": "helper"}')
+
+    assert result.startswith("error: there is no tool named 'read_symbol'")
+    assert "read_file" in result
+
+
+def test_an_unknown_toolset_name_fails_loudly() -> None:
+    with pytest.raises(tools.ToolError, match="unknown toolset"):
+        tools.toolset("symbolic")

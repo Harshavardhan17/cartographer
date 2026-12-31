@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 7. The agent maps a whole repository: it explores with two tools, `list_files` and `read_file`, in a bounded loop, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. The first map has been reviewed against the source, and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 8. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -33,8 +33,8 @@ which tool-calling models are free today rather than trusting a model id in a RE
 
 ## What it does
 
-Explores a repository with two tools — `list_files` and `read_file` — under a turn
-budget, then turns everything it read into a structured map: entry points, the symbols
+Explores a repository with four tools — `list_files`, `outline`, `read_symbol` and
+`read_file` — under a turn budget, then turns everything it read into a structured map: entry points, the symbols
 that carry the weight, how data moves, where a first change goes, and a list of
 claims, each with the evidence it rests on and a confidence.
 
@@ -42,12 +42,14 @@ claims, each with the evidence it rests on and a confidence.
 
 Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 
-1. It reads whole slices of files when it needs one function, so most of the tokens it
-   spends are lines it never cites.
+1. It is told to read Python one symbol at a time, but it still falls back to slices of a
+   file. A function with `@overload` stubs is one cause: `read_symbol` calls the name
+   ambiguous and offers the same name back, so the model has to use `read_file`.
 2. A run is one shot. A rate limit or a timeout partway through loses everything.
 3. It only runs from a terminal. Nothing else can ask it a question.
-4. Line numbers are only reliable for code it read. The schema requires one for every
-   symbol, so a symbol it never opened still gets a number, which can be wrong.
+4. Line numbers for Python symbols come from the file's syntax tree. Other line numbers can
+   still be wrong, and a right line number does not mean the code there was read: an outline
+   supplies one for symbols the run never opened.
 5. Nothing carries between runs. Mapping the same repository twice shares no work.
 6. Confidence is self-reported and unscored. There is no measurement of accuracy yet.
 7. The repository it reads is untrusted input, and its contents go straight into the
