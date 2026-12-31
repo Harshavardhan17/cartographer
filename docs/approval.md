@@ -41,7 +41,7 @@ What a check of that map against click's source found, before anyone answered:
 
 - All 15 symbols are in the file the map names. Fourteen line numbers are right. `click.group` points at line 262,
   where its first overload starts; the function itself is at 293.
-- All 15 names have a `click.` prefix that is not in the files. `click.CliRunner` does not exist for users either: it is
+- All 15 names have a leading `click.`, as users write them. That is fine for 14. `click.CliRunner` does not exist: it is
   `click.testing.CliRunner`.
 - `src/click/types.py`, 1,422 lines of parameter types, is not in the map's files or symbols.
 - The data flow says that `main` calls `parse_args`. `make_context` does.
@@ -51,7 +51,7 @@ What a check of that map against click's source found, before anyone answered:
 ### The answer
 
 Approved. The author was shown the map and the list above, and said yes, without a reason. No request was made, and
-`maps/click.md` was written exactly as shown, wrong names included. The gate asks for a reason only when the answer is no.
+`maps/click.md` was written exactly as shown, mistakes included. The gate asks for a reason only when the answer is no.
 
 ## Observed with langgraph 1.3.6
 
