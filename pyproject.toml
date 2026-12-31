@@ -5,6 +5,7 @@ description = "An agent that maps an unfamiliar codebase"
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28",
+    "mcp[cli]>=2.2,<3",
 ]
 
 [project.optional-dependencies]

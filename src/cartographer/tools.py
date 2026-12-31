@@ -34,6 +34,12 @@ def resolve(path: str) -> pathlib.Path:
 
 
 def list_files(pattern: str = "*.py") -> str:
+    requested = pathlib.PurePath(pattern)
+    if requested.is_absolute() or ".." in requested.parts:
+        raise ToolError(
+            f"{pattern} can leave the sandbox root; use a pattern relative to the "
+            "repository root, without '..', such as 'src/**/*.py'"
+        )
     matches = [
         found.relative_to(SANDBOX).as_posix()
         for found in sorted(SANDBOX.rglob(pattern))

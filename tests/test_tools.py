@@ -20,6 +20,18 @@ def test_list_files_skips_vendored_trees(repo: pathlib.Path) -> None:
     assert tools.list_files("*.py").splitlines() == ["src/app.py"]
 
 
+def test_list_files_accepts_a_nested_pattern_inside_the_root(repo: pathlib.Path) -> None:
+    assert tools.list_files("src/**/*.py") == "src/app.py"
+
+
+@pytest.mark.parametrize("pattern", ["../*", "src/../../*", "/etc/*"])
+def test_list_files_refuses_a_pattern_that_leaves_the_root(
+    repo: pathlib.Path, pattern: str
+) -> None:
+    with pytest.raises(tools.ToolError, match="relative to the repository root"):
+        tools.list_files(pattern)
+
+
 def test_read_file_returns_the_requested_numbered_slice(repo: pathlib.Path) -> None:
     result = tools.read_file("src/app.py", start=2, end=3)
 

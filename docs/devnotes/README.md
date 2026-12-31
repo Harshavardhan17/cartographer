@@ -93,7 +93,7 @@ runs.
 | Day 06 | [day-06.md](day-06.md) | Tool calling, hand-rolled: what the API actually sends |
 | Day 07 | [day-07.md](day-07.md) | I gave it a repo it had never seen. It found the front door |
 | Day 08 | [day-08.md](day-08.md) | Your tool descriptions are the prompt. Write them like a contract |
-| Day 09 | coming | MCP went stateless and every tutorial you have read is now wrong |
+| Day 09 | [day-09.md](day-09.md) | MCP went stateless. Check the date on any tutorial you follow |
 | Day 10 | coming | Anatomy of an MCP server: tools, resources, prompts |
 | Day 11 | coming | Build an MCP server you will actually keep using |
 | Day 12 | coming | How an MCP server asks you a question now that it cannot call you |
