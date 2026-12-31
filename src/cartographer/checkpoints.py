@@ -9,10 +9,15 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from cartographer import boundary
 from cartographer.records import Finding, RepoMap, Symbol
 
 STATE_VARIABLE = "CARTOGRAPHER_STATE_IN"
-DATABASE = pathlib.Path(os.environ.get(STATE_VARIABLE, ".")) / ".cartographer" / "scans.sqlite"
+DATABASE = (
+    pathlib.Path(os.environ.get(STATE_VARIABLE, "").strip() or ".")
+    / ".cartographer"
+    / "scans.sqlite"
+)
 SAVED_TYPES = [(kind.__module__, kind.__name__) for kind in (RepoMap, Symbol, Finding)]
 
 
@@ -31,6 +36,16 @@ def run_config(thread: str, recursion_limit: int, at_once: int = 1) -> RunnableC
         "recursion_limit": recursion_limit,
         "max_concurrency": at_once,
     }
+
+
+def keep_state_out(root: pathlib.Path) -> None:
+    """The saved scan holds source code. It goes into the repository only if somebody chose that."""
+    if not os.environ.get(STATE_VARIABLE, "").strip():
+        boundary.keep_out(
+            root,
+            [DATABASE.parent],
+            f"Start from another folder, or set {STATE_VARIABLE} to the folder that should hold it.",
+        )
 
 
 def private_folder(folder: pathlib.Path) -> None:

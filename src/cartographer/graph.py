@@ -16,6 +16,7 @@ from langgraph.types import Command, Send, interrupt
 
 from cartographer import (
     agent,
+    boundary,
     checkpoints,
     guards,
     imports,
@@ -220,6 +221,7 @@ REFUSALS = (
     revisions.RevisionError,
     spending.SpendingError,
     guards.GuardError,
+    boundary.BoundaryError,
     InvalidReport,
 )
 
@@ -255,8 +257,11 @@ def scan(
     by_folder: bool = False,
     max_passes: int = 2,
     at_once: int = 1,
+    write_inside: bool = False,
 ) -> Scan:
     """Run until the question. Never answers it."""
+    if not write_inside:
+        checkpoints.keep_state_out(root)
     with saved_scan(root, at_once) as (compiled, saver, config):
         saved: Any = compiled.get_state(config)
         if saved.interrupts:
@@ -303,6 +308,9 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--turns", type=int, default=14, help="exploring turns, for all together")
     parser.add_argument("--passes", type=int, default=2, choices=(0, 1, 2), help="second looks")
     parser.add_argument("--trace", action="store_true", help="record steps, time and tokens")
+    parser.add_argument(
+        boundary.ASK, action="store_true", help="allow maps/ and .cartographer/ in REPO_ROOT"
+    )
     parser.add_argument("--json", action="store_true", help="with --show: as JSON, to score it")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--resume", action="store_true", help="continue a scan that died")
@@ -318,10 +326,20 @@ def main() -> None:
     chosen = arguments()
     traced = tracing.recording(chosen.root) if chosen.trace else contextlib.nullcontext()
     try:
+        if chosen.trace and not chosen.write_inside:
+            checkpoints.keep_state_out(chosen.root)
         with traced:
             run(chosen.root, chosen)
     except REFUSALS as error:
         sys.exit(str(error))
+
+
+def keep_maps_out(root: pathlib.Path) -> None:
+    boundary.keep_out(
+        root,
+        [mapper.MAPS],
+        f"Start from another folder, or add {boundary.ASK} if you want the map there.",
+    )
 
 
 def run(root: pathlib.Path, chosen: argparse.Namespace) -> None:
@@ -337,6 +355,8 @@ def run(root: pathlib.Path, chosen: argparse.Namespace) -> None:
         ask(root, waiting)
         raise ScanError("this scan is waiting for an answer")
     else:
+        if not chosen.write_inside:
+            keep_maps_out(root)
         mapper.header(root)
         final = scan(
             root,
@@ -345,6 +365,7 @@ def run(root: pathlib.Path, chosen: argparse.Namespace) -> None:
             by_folder=chosen.by_folder,
             max_passes=chosen.passes,
             at_once=chosen.at_once,
+            write_inside=chosen.write_inside,
         )
         ask(root, final)
 
@@ -360,6 +381,8 @@ def answer(root: pathlib.Path, chosen: argparse.Namespace) -> None:
         print(shown(waiting))
         ask(root, waiting)
     elif chosen.approve:
+        if not chosen.write_inside:
+            keep_maps_out(root)
         carry_on(root, {"approved": True})
     elif chosen.reject.strip():
         carry_on(root, {"approved": False, "note": chosen.reject.strip()})
@@ -368,6 +391,8 @@ def answer(root: pathlib.Path, chosen: argparse.Namespace) -> None:
 
 
 def carry_on(root: pathlib.Path, reply: dict[str, Any] | None = None) -> None:
+    if not checkpoints.DATABASE.exists():
+        raise ScanError(f"there is no saved scan of {root}")
     with saved_scan(root) as (compiled, saver, config):
         saved: Any = compiled.get_state(config)
         if not saved.values:

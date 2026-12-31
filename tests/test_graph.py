@@ -176,17 +176,17 @@ def command(monkeypatch: pytest.MonkeyPatch, *arguments: Any) -> None:
 
 def test_the_command_writes_both_files_after_a_yes_and_names_its_steps(
     monkeypatch: pytest.MonkeyPatch,
+    desk: pathlib.Path,
     repo: pathlib.Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     install(monkeypatch)
-    monkeypatch.chdir(repo)
 
     command(monkeypatch, repo)
     command(monkeypatch, "--approve", repo)
 
     printed = capsys.readouterr()
-    assert (repo / "maps" / f"{repo.name}.md").read_text() == mapper.render(READ_MAP)
-    assert json.loads((repo / "maps" / f"{repo.name}.json").read_text()) == asdict(READ_MAP)
+    assert (desk / "maps" / f"{repo.name}.md").read_text() == mapper.render(READ_MAP)
+    assert json.loads((desk / "maps" / f"{repo.name}.json").read_text()) == asdict(READ_MAP)
     assert printed.err.count("node       ") == 5
     assert "visited   1  symbols   1  open  0  asked  0" in printed.err

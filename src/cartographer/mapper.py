@@ -4,7 +4,7 @@ import pathlib
 import sys
 from dataclasses import asdict
 
-from cartographer import guards, tools, trust
+from cartographer import boundary, guards, tools, trust
 from cartographer.agent import EXPLORE_MODEL, MODEL, Message, post
 from cartographer.budget import METER, measure
 from cartographer.config import SAMPLING
@@ -153,7 +153,8 @@ def header(root: pathlib.Path) -> None:
 def unused_name(name: str) -> str:
     numbered = (f"{name}-{number}" for number in itertools.count(2))
     for candidate in itertools.chain([name], numbered):
-        if not any(MAPS.joinpath(f"{candidate}{suffix}").exists() for suffix in (".md", ".json")):
+        places = [MAPS / f"{candidate}{suffix}" for suffix in (".md", ".json")]
+        if not any(place.exists(follow_symlinks=False) for place in places):
             return candidate
     raise AssertionError("itertools.count never ends")
 
@@ -163,8 +164,8 @@ def save(root: pathlib.Path, repo_map: RepoMap) -> None:
 
     MAPS.mkdir(exist_ok=True)
     name = unused_name(root.name)
-    MAPS.joinpath(f"{name}.md").write_text(markdown)
-    MAPS.joinpath(f"{name}.json").write_text(json.dumps(asdict(repo_map), indent=2))
+    boundary.write_new(MAPS / f"{name}.md", markdown)
+    boundary.write_new(MAPS / f"{name}.json", json.dumps(asdict(repo_map), indent=2))
 
     print(markdown)
     print(f"wrote maps/{name}.md", file=sys.stderr)

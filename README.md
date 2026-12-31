@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 28. Three guards stop a run, or tell the model, when something goes wrong without an error; see `docs/failures.md`. Paid models are refused unless you name one and set a limit; see `docs/cost.md`. A scan can record what each step did; see `docs/tracing.md`. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 29. It never writes into the repository it reads, unless you ask for it; see `docs/boundary.md`. Three guards stop a run, or tell the model, when something goes wrong without an error; see `docs/failures.md`. Paid models are refused unless you name one and set a limit; see `docs/cost.md`. A scan can record what each step did; see `docs/tracing.md`. A small eval scores maps against answers computed from the source; see `docs/evals.md`. A scan can be split between one agent for each top folder; see `docs/parallelism.md`. The agent can be given two search tools; see `docs/retrieval.md`. A scan can use notes from an earlier one; see `docs/memory.md`. There is one way to map a repository: a graph that stops and waits for a person before it writes. The `cartographer` command and the MCP server both use it; see `docs/week-three.md` and `docs/approval.md`. A graph scan that is killed can be continued in a new process; see `docs/durability.md`. The scan also runs as a LangGraph graph; see `docs/graph.md`. When its map names a symbol in a file it never read, it goes back to read it and writes the map again, within two limits; see `docs/routing.md` and `docs/cycles.md`. Its state now has a merge rule for each key, and records which files were read; see `docs/state.md`. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client, with one full scan; no editor has been tried. A small client of the project's own now puts a model behind the server to answer questions about a repository; the test questions, answer key and results are in `docs/week-two.md`. Before mapping, the server now asks which commit to map, and stamps the map with it. It only reads folders its launcher allowed, and refuses dot files such as `.env`. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -37,7 +37,8 @@ cartographer ships an MCP server, so an MCP client such as an editor can read a 
 through it. It has been tested with this project's own client. No editor has been tried.
 
     uv pip install -e ".[dev]"
-    claude mcp add --env CARTOGRAPHER_ROOT=/path/to/the/repository --transport stdio \
+    claude mcp add --env CARTOGRAPHER_ROOT=/path/to/the/repository \
+        --env CARTOGRAPHER_STATE_IN=/a/folder/outside/it --transport stdio \
         cartographer -- "$PWD/.venv/bin/cartographer-mcp"
 
 It exposes four cheap tools (`list_repo_files`, `outline_python_file`,
@@ -46,8 +47,9 @@ It exposes four cheap tools (`list_repo_files`, `outline_python_file`,
 prompts. Only `map_repo` needs `OPENROUTER_API_KEY`; everything else reads the disk.
 
 `map_repo` drafts a map and stops at the same question as the command. No tool can answer
-it: you do that in a terminal. The server saves the waiting scan in the folder it was
-started in. If it cannot write there, add `--env CARTOGRAPHER_STATE_IN=/a/folder`.
+it: you do that in a terminal. The server saves the waiting scan in `CARTOGRAPHER_STATE_IN`.
+Without that setting it uses the folder it was started in, and refuses if that is inside the
+repository.
 
 `map_repo` may only map the served repository. To allow others, add
 `--env CARTOGRAPHER_ALLOWED_ROOTS=/path/one:/path/two` when you register the server.
@@ -137,6 +139,14 @@ The default model is free. Any other model is refused, unless you name it and se
 
 See `docs/cost.md`.
 
+## What it will not do
+
+It writes documents, never code. No tool that a model can call writes anything, and no command
+changes the repository that is read. If you start it inside that repository, it stops and says
+what to do. `--write-inside` allows it.
+
+This is checked by tests, and it is not a sandbox. See `docs/boundary.md`.
+
 ## Limitations
 
 Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
@@ -199,6 +209,8 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 17. The guards find a cut reply, a repair that fails twice in the same way, and refused calls in
     a row. They do not find useless calls that succeed, or a claim that is wrong. The limit of 8
     refusals comes from 29 saved explorations of this project. See `docs/failures.md`.
+18. The process runs with your rights. The rule that it does not write into the repository is in
+    its code and tests, and not enforced by the system. See `docs/boundary.md`.
 
 ## Dev notes
 

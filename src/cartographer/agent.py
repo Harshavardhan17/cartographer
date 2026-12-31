@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from cartographer import guards, spending, tracing
+from cartographer import boundary, guards, spending, tools, tracing
 from cartographer.budget import METER
 from cartographer.config import SAMPLING
 from cartographer.records import (
@@ -197,6 +197,10 @@ def main() -> None:
     task = " ".join(sys.argv[1:]).strip()
     if not task:
         sys.exit("usage: python -m cartographer.agent TASK")
+    try:
+        boundary.keep_out(tools.SANDBOX, [TRANSCRIPT], "Start from another folder.")
+    except boundary.BoundaryError as error:
+        sys.exit(str(error))
 
     messages = explore(task)
     print(messages[-1]["content"])

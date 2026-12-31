@@ -113,3 +113,7 @@ was closed before. See `docs/parallelism.md`.
 
 Traces keep file names, sizes and tokens, and no content. Error messages are left out, because they can quote a file or a map. See
 `docs/tracing.md`.
+
+## It does not write into the repository
+
+Maps and saved scans stay outside the repository that is read, unless a person asks for something else. See `docs/boundary.md`.

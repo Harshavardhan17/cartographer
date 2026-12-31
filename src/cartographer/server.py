@@ -11,7 +11,17 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import checkpoints, graph, guards, mrtr, revisions, spending, tools, trust
+from cartographer import (
+    boundary,
+    checkpoints,
+    graph,
+    guards,
+    mrtr,
+    revisions,
+    spending,
+    tools,
+    trust,
+)
 from cartographer.records import InvalidReport
 from cartographer.state import Scan
 
@@ -33,6 +43,7 @@ REFUSALS = (
     checkpoints.CheckpointError,
     spending.SpendingError,
     guards.GuardError,
+    boundary.BoundaryError,
     httpx.HTTPError,
 )
 
@@ -115,6 +126,7 @@ def for_a_person(waiting: Scan) -> str:
 
 
 def mapped(target: pathlib.Path, budget: int, request: str, commit: str, request_state: str) -> str:
+    checkpoints.keep_state_out(target)
     if not (target / ".git").exists():
         raise revisions.RevisionError(
             f"{target} is not a git checkout. cartographer pins every map to a commit, "

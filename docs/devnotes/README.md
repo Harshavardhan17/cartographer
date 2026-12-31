@@ -113,7 +113,7 @@ runs.
 | Day 26 | [day-26.md](day-26.md) | Observability: tracing a run you can actually debug |
 | Day 27 | [day-27.md](day-27.md) | My agent is free. I built a spending limit anyway |
 | Day 28 | [day-28.md](day-28.md) | Seven ways my agent failed without an error |
-| Day 29 | coming | The line I refuse to cross: it writes docs, never code |
+| Day 29 | [day-29.md](day-29.md) | The line I refuse to cross: it writes docs, never code |
 | Day 30 | coming | 30 days, one agent, and the six things I would do differently |
 
 ## Tools

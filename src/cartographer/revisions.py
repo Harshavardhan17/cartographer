@@ -8,7 +8,7 @@ class RevisionError(Exception):
 
 def git(root: pathlib.Path, *arguments: str) -> str:
     finished = subprocess.run(
-        ("git", "-c", "core.fsmonitor=false", "-C", str(root), *arguments),
+        ("git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(root), *arguments),
         capture_output=True,
         text=True,
         check=False,
