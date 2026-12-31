@@ -264,7 +264,26 @@ def test_the_index_is_private_and_can_be_deleted(
     assert "Box" in names(tools.search_code("box"))
 
 
-def test_without_the_model_the_agent_is_told_to_search_text(root: pathlib.Path) -> None:
+def test_the_real_model_loads_with_the_network_switched_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skipped where the model is not on disk. It checks loading, not how well the model ranks."""
+    try:
+        embedding.verified(embedding.FOLDER)
+    except tools.ToolError:
+        pytest.skip("the embedding model is not on this machine")
+    monkeypatch.setattr("socket.socket.connect", lambda *_: pytest.fail("used the network"))
+    monkeypatch.setattr("socket.getaddrinfo", lambda *_, **__: pytest.fail("used the network"))
+
+    vectors = embedding.embed(["say hello", "close the file"])
+
+    assert [len(vector) for vector in vectors] == [256, 256]
+
+
+def test_without_the_model_the_agent_is_told_to_search_text(
+    root: pathlib.Path, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.setattr(embedding, "FOLDER", tmp_path)
     with pytest.raises(tools.ToolError, match="Use search_text"):
         tools.search_code("box")
 

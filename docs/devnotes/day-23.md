@@ -1,4 +1,4 @@
-# Day 23: Retrieval is a tool the agent calls, not a stage it sits inside
+# Day 23: Retrieval should be a tool, not a stage
 
 Dev notes for this day's post: [read the post](https://harshakatkam.dev/rag-as-a-tool-not-a-stage).
 Step numbers follow the full build guide; steps only the repository owner needs, such as publishing to GitHub, are left out. New here? Start with [how to use these notes](README.md).
@@ -268,7 +268,7 @@ Add `MAX_HITS = 50` and `MAX_HIT_WIDTH = 200` under `MAX_MATCHES`, and import `C
         """The one place that knows about a model. Tests put a stand-in here."""
         folder = verified(FOLDER)
         os.environ["HF_HUB_OFFLINE"] = "1"
-        from model2vec import StaticModel  # type: ignore[import-not-found]
+        from model2vec import StaticModel
 
         vectors: list[list[float]] = StaticModel.from_pretrained(folder).encode(texts).tolist()
         return vectors
@@ -716,7 +716,25 @@ It prints six names.
         kept.unlink()
         assert "Box" in names(tools.search_code("box"))
 
-    def test_without_the_model_the_agent_is_told_to_search_text(root: pathlib.Path) -> None:
+    def test_the_real_model_loads_with_the_network_switched_off(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Skipped where the model is not on disk. It checks loading, not how well the model ranks."""
+        try:
+            embedding.verified(embedding.FOLDER)
+        except tools.ToolError:
+            pytest.skip("the embedding model is not on this machine")
+        monkeypatch.setattr("socket.socket.connect", lambda *_: pytest.fail("used the network"))
+        monkeypatch.setattr("socket.getaddrinfo", lambda *_, **__: pytest.fail("used the network"))
+
+        vectors = embedding.embed(["say hello", "close the file"])
+
+        assert [len(vector) for vector in vectors] == [256, 256]
+
+    def test_without_the_model_the_agent_is_told_to_search_text(
+        root: pathlib.Path, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+    ) -> None:
+        monkeypatch.setattr(embedding, "FOLDER", tmp_path)
         with pytest.raises(tools.ToolError, match="Use search_text"):
             tools.search_code("box")
 
@@ -760,13 +778,14 @@ It prints six names.
 - **`..._may_not_open`** hides the same text in four places that must not be read, for both searches.
 - **`..._fenced_as_text_from_outside`** checks both replies.
 - **`..._does_not_count_as_read`** runs the graph. The map names a file that was only seen in a search, so the scan goes back.
+- **`..._with_the_network_switched_off`** loads the real model, if it is there, and fails if anything tries to connect.
 - The last ones check the private file, the missing model, a changed model file, and the scoring.
 
 **Check it:**
 
     uv run pytest -q
 
-Everything passes: 275 in the recorded build.
+Everything passes: 275 in the recorded build, and one test is skipped until the model is on your disk.
 
 ## Step 8 — Write the questions before you search
 
@@ -1033,6 +1052,9 @@ In the recorded build it solved 2 of 8 questions about meaning, and 3 of 4 about
 **Where:** the repository root.
 **Why this step exists:** this is the only download of the day. You choose the version, and you check it.
 
+The recorded build ran `uv add`, and used model files that were already on the machine with the hashes below. It did not run the `curl`
+lines.
+
 **Run this:**
 
     uv add "model2vec==0.13.0"
@@ -1081,6 +1103,9 @@ If you already have this revision in another folder, set `CARTOGRAPHER_EMBEDDER`
 question. Run it once.
 
 **Check it:** count the lines with `search_text` and `search_code` in the output, and look at what was read after each.
+
+In the recorded build the search by meaning solved 2 of the 8, and 0 of the 4. In the scan the agent called neither tool. Yours may be
+different. Write down what you get.
 
 ## Step 11 — Write `docs/retrieval.md`
 
@@ -1137,8 +1162,6 @@ This is the recorded build's version. Use your own runs.
     their hashes are the pinned ones. `CARTOGRAPHER_EMBEDDER` names another folder. Without the model, `search_code` returns
     an error that points to `search_text`.
 
-    
-
         uv add "model2vec==0.13.0"
 
         FOLDER=.cartographer/potion-base-8M
@@ -1158,6 +1181,8 @@ This is the recorded build's version. Use your own runs.
       also has an ONNX file of 30.2 MB, which it leaves out.
     - That call has no argument for a revision, and by default it asks the hub again every time. If a local folder does not
       exist, it treats the path as a name on the hub. So the files are checked first, and the hub is switched off.
+    - The recorded build installed the package and used files that were already in the cache of the hub, with these hashes. It did
+      not run the `curl` lines. The model loads with the network blocked.
     - If you already have these files, for example in the cache of the hub, set `CARTOGRAPHER_EMBEDDER` to that folder.
 
     ## A fixed list of questions
@@ -1197,11 +1222,61 @@ This is the recorded build's version. Use your own runs.
     Every call of `echo` in `src` is on a line with `echo(`. There are 25 such calls, and the text is on 43 lines. Of the
     other 18, six are examples in docstrings, four are definitions, and eight use `_echo` or `_pause_echo`.
 
-    
+    The search by meaning, on the same questions:
+
+        uv run python -m cartographer.search_check meaning evals/search-click.json "$CARTOGRAPHER_TARGET"
+
+        meaning
+          right named first  question
+          0/1       8     -  ask the user a question and wait for the answer
+          1/1       8     6  show how far a long loop has got
+          0/1       8     -  break long help text into lines that fit the terminal
+          0/1       8     -  check that a number is between a smallest and a largest value
+          0/1       8     -  suggest similar names when the user mistypes an option
+          0/1       8     -  let the user write text in their own editor and get it back
+          1/1       8     4  hide what is typed when asking for a secret
+          0/1       8     -  remove colors from output that does not go to a terminal
+        solved 2 of 8
+
+        name
+          right named first  question
+          0/17      8     -  which functions in src call echo
+          0/1       8     -  where in src is UsageError raised
+          0/3       8     -  which functions in src call make_context
+          2/13      8     1  which functions in src use environment variables through environ
+        solved 0 of 4
+
+    **It solved fewer in total, 2 of 12 against 5 of 12.** Of the eight it also solved two, but two others: together the searches solve
+    four of the eight. Of the four it solved none.
+    For the eight, 36 of its 64 results were tests, and 4 were examples. Often they test the right function, as with `prompt`, but the
+    function itself is not in the list. That is a look at the results after the score, and nothing was tuned because of it.
+
+    Building the index and asking all twelve took 2.4 seconds. A search with a current index takes 0.1 seconds.
 
     ## A real scan
 
-    
+    31 December 2026, click `8.5.0`, one scan, planned first, with `CARTOGRAPHER_TOOLSET=search`. 11 requests. It stopped at the
+    question and was not answered.
+
+    **The agent had both search tools in every request and called neither.** It listed files, read outlines, and opened symbols and
+    line ranges, as it does without them. The two descriptions made its first request 371 tokens longer.
+
+    | | Day 22, four tools | Day 23, six tools |
+    |---|---|---|
+    | Requests | 22 | 11 |
+    | Tokens in | 533,882 | 133,493 |
+    | Files opened | 12 | 6 |
+    | Calls of `search_text` | not offered | 0 |
+    | Calls of `search_code` | not offered | 0 |
+    | Symbols in the map | 16 | 16 |
+    | Name exists in that file | 0 | 12 |
+    | Line right, name allowed a `click.` in front | 15 | 12 |
+
+    The same: commit, model id, turns, reply cap, sampling, number of second looks, empty memory. Not the same: two more tools in every request,
+    and code that changed between the two days. One run each. The new scan was much shorter, and since it never searched, the
+    searches are not the reason. In the map it wrote `main` for `Command.main`, and did that with four methods. The check counts those as wrong.
+
+    So both tools stay switched off by default.
 
 **What each part does:** both score tables stay in, also when one of them looks bad.
 

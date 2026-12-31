@@ -8,6 +8,7 @@ dependencies = [
     "langgraph>=1.2,<2",
     "langgraph-checkpoint-sqlite>=3.2.0",
     "mcp[cli]>=2.2,<3",
+    "model2vec==0.13.0",
 ]
 
 [project.optional-dependencies]

@@ -153,7 +153,9 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
     with the same settings, came out about the same. See `docs/week-three.md`.
 13. `search_code` compares descriptions. A function without a docstring is found only by its
     name and signature, and there is always a closest answer, right or not. `search_text`
-    finds text, not calls: comments and longer names match too.
+    finds text, not calls: comments and longer names match too. Of twelve fixed questions
+    text search solved five and the search by meaning two, and in the one real scan that had both tools the
+    agent used neither. They are off by default.
 
 ## Dev notes
 

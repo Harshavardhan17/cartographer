@@ -33,7 +33,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     """The one place that knows about a model. Tests put a stand-in here."""
     folder = verified(FOLDER)
     os.environ["HF_HUB_OFFLINE"] = "1"
-    from model2vec import StaticModel  # type: ignore[import-not-found]
+    from model2vec import StaticModel
 
     vectors: list[list[float]] = StaticModel.from_pretrained(folder).encode(texts).tolist()
     return vectors
