@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 6. The agent explores a repository with two tools, `list_files` and `read_file`, inside a sandbox: you give it a task and it decides what to read, in a bounded loop. It also describes files as schema-checked records and sends an explicit, documented sampling config on every request. The onboarding map is still to come; follow along or come back at v1.0.
+Day 7. The agent maps a whole repository: it explores with two tools, `list_files` and `read_file`, in a bounded loop, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. The first map has been reviewed against the source, and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -18,11 +18,43 @@ already; it is just not in a shape a newcomer can read.
 
 ## Quickstart
 
-Not yet. This section fills in on Day 07.
+Requires Python 3.12 and an OpenRouter key.
+
+    git clone https://github.com/Harshavardhan17/cartographer && cd cartographer
+    uv venv && uv pip install -e ".[dev]"
+    read -rs "?OpenRouter key: " k && export OPENROUTER_API_KEY="$k" && unset k
+
+    git clone --branch 8.5.0 https://github.com/pallets/click ~/workspace/personal/targets/click
+    export CARTOGRAPHER_TARGET="$HOME/workspace/personal/targets/click"
+    uv run python -m cartographer.mapper "$CARTOGRAPHER_TARGET"
+
+It writes `maps/click.md` and prints it. A run costs nothing on a free model; check
+which tool-calling models are free today rather than trusting a model id in a README.
+
+## What it does
+
+Explores a repository with two tools — `list_files` and `read_file` — under a turn
+budget, then turns everything it read into a structured map: entry points, the symbols
+that carry the weight, how data moves, where a first change goes, and a list of
+claims, each with the evidence it rests on and a confidence.
 
 ## Limitations
 
-Tracked honestly as they are found, starting Day 07.
+Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
+
+1. It reads whole slices of files when it needs one function, so most of the tokens it
+   spends are lines it never cites.
+2. A run is one shot. A rate limit or a timeout partway through loses everything.
+3. It only runs from a terminal. Nothing else can ask it a question.
+4. Line numbers are only reliable for code it read. The schema requires one for every
+   symbol, so a symbol it never opened still gets a number, which can be wrong.
+5. Nothing carries between runs. Mapping the same repository twice shares no work.
+6. Confidence is self-reported and unscored. There is no measurement of accuracy yet.
+7. The repository it reads is untrusted input, and its contents go straight into the
+   prompt.
+8. Every reply is capped at 2048 output tokens unless you raise
+   `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
+   without warning, and a long map fails as invalid JSON.
 
 ## Dev notes
 

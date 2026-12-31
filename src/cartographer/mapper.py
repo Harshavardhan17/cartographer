@@ -1,0 +1,122 @@
+import json
+import pathlib
+import sys
+from dataclasses import asdict
+
+from cartographer import tools
+from cartographer.agent import Message, explore, post
+from cartographer.budget import METER, measure
+from cartographer.config import SAMPLING
+from cartographer.records import (
+    MAP_INSTRUCTION,
+    MAP_RESPONSE_FORMAT,
+    REPAIR,
+    InvalidReport,
+    RepoMap,
+    parse_map,
+)
+
+MAPS = pathlib.Path("maps")
+
+TASK = """Map this repository for someone who has never seen it and has to make a
+change in it this week.
+
+Find the entry points, the handful of files that carry the weight, how data moves
+from an entry point to the work, and where a first change would most likely go.
+Read enough to be specific about paths and line numbers.
+"""
+
+
+def evidence(messages: list[Message]) -> str:
+    lines: list[str] = []
+    pending: dict[str, str] = {}
+    for message in messages:
+        if message["role"] == "assistant":
+            for call in message.get("tool_calls") or []:
+                name = call["function"]["name"]
+                arguments = call["function"].get("arguments") or "{}"
+                pending[call["id"]] = f"{name}({arguments})"
+        elif message["role"] == "tool":
+            lines.append(f"--- {pending.get(message['tool_call_id'], 'tool result')} ---")
+            lines.append(str(message["content"]))
+    summary = str(messages[-1].get("content") or "") if messages else ""
+    if summary:
+        lines.append("--- what the explorer concluded ---")
+        lines.append(summary)
+    return "\n".join(lines)
+
+
+def synthesise(repository: str, digest: str, attempts: int = 3) -> RepoMap:
+    messages: list[Message] = [
+        {"role": "system", "content": MAP_INSTRUCTION},
+        {
+            "role": "user",
+            "content": f"Repository: {repository}\n\nEverything that was read:\n\n{digest}",
+        },
+    ]
+    for attempt in range(1, attempts + 1):
+        body = post(messages, response_format=MAP_RESPONSE_FORMAT)
+        reply = str(body["choices"][0]["message"]["content"])
+        messages.append({"role": "assistant", "content": reply})
+        try:
+            return parse_map(reply)
+        except InvalidReport as error:
+            print(f"[repair {attempt}/{attempts}] {error}", file=sys.stderr)
+            if attempt == attempts:
+                raise
+            messages.append({"role": "user", "content": REPAIR.format(error=error)})
+    raise InvalidReport(f"attempts must be at least 1, got {attempts}")
+
+
+def render(repo_map: RepoMap) -> str:
+    lines = [f"# {repo_map.repository}", "", "## Entry points", ""]
+    lines += [f"- `{entry}`" for entry in repo_map.entry_points] or ["- none identified"]
+    lines += ["", "## The files that carry the weight", ""]
+    lines += [
+        f"- `{found.file}:{found.line}` **{found.name}** ({found.kind}) - {found.role}"
+        for found in repo_map.key_symbols
+    ] or ["- none identified"]
+    lines += ["", "## How data moves", ""]
+    lines += [f"{index}. {step}" for index, step in enumerate(repo_map.data_flow, start=1)] or [
+        "1. not established"
+    ]
+    lines += ["", "## Where a first change goes", "", repo_map.first_change]
+    lines += ["", "## Claims, and what they rest on", ""]
+    for finding in repo_map.findings:
+        flag = "" if finding.confidence == "high" else " *(low confidence)*"
+        lines.append(f"- {finding.claim}{flag}")
+        lines.append(f"  - evidence: {finding.evidence}")
+    return "\n".join(lines) + "\n"
+
+
+def map_repo(root: pathlib.Path, max_turns: int = 14) -> RepoMap:
+    tools.set_sandbox(root)
+    return synthesise(root.name, evidence(explore(TASK, max_turns=max_turns)))
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m cartographer.mapper REPO_ROOT")
+    root = pathlib.Path(sys.argv[1]).resolve()
+    if not root.is_dir():
+        sys.exit(f"{root} is not a directory")
+
+    files, characters = measure(root)
+    print(f"repository {root}", file=sys.stderr)
+    print(f"size       {files} source files, {characters} characters", file=sys.stderr)
+    print(f"config     {SAMPLING}", file=sys.stderr)
+
+    repo_map = map_repo(root)
+    markdown = render(repo_map)
+
+    MAPS.mkdir(exist_ok=True)
+    MAPS.joinpath(f"{root.name}.md").write_text(markdown)
+    MAPS.joinpath(f"{root.name}.json").write_text(json.dumps(asdict(repo_map), indent=2))
+
+    print(markdown)
+    print(f"wrote maps/{root.name}.md", file=sys.stderr)
+    print(f"[meter] {METER}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

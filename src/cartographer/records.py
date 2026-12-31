@@ -166,3 +166,77 @@ def parse_report(text: str) -> FileReport:
         symbols=[to_symbol(item) for item in require(payload, "symbols", list)],
         findings=[to_finding(item) for item in require(payload, "findings", list)],
     )
+
+
+@dataclass
+class RepoMap:
+    repository: str
+    entry_points: list[str]
+    key_symbols: list[Symbol]
+    data_flow: list[str]
+    first_change: str
+    findings: list[Finding]
+
+
+MAP_SCHEMA = json_object(
+    {
+        "repository": {"type": "string"},
+        "entry_points": {"type": "array", "items": {"type": "string"}},
+        "key_symbols": {"type": "array", "items": SYMBOL_SCHEMA},
+        "data_flow": {"type": "array", "items": {"type": "string"}},
+        "first_change": {"type": "string"},
+        "findings": {"type": "array", "items": FINDING_SCHEMA},
+    }
+)
+
+MAP_RESPONSE_FORMAT: dict[str, Any] | None = (
+    {
+        "type": "json_schema",
+        "json_schema": {"name": "repo_map", "strict": True, "schema": MAP_SCHEMA},
+    }
+    if STRUCTURED
+    else None
+)
+
+MAP_INSTRUCTION = """You are writing the onboarding map for a repository, from notes
+someone else took while reading it.
+
+You did not read the repository yourself. Everything you are given below is a tool
+call and what that call returned. Use nothing else. Where the notes do not establish
+something, record it as a finding with low confidence rather than filling the gap.
+
+Return one JSON object with exactly these keys, and nothing else:
+
+"repository": the name you were given.
+"entry_points": paths a newcomer should open first, most important first.
+"key_symbols": the definitions that carry the weight. Each has name, kind (module,
+class, function, constant or entrypoint), file, line (a number that appears in the
+notes), and role.
+"data_flow": ordered steps describing how input reaches the work, one sentence each.
+"first_change": where a newcomer's first change would most likely go, and why.
+"findings": claim, evidence (name the file and line the notes showed you), and
+confidence, which is "high" only when the notes contain the line you are citing.
+"""
+
+
+def to_strings(items: list[Any], field: str) -> list[str]:
+    strings: list[str] = []
+    for item in items:
+        if not isinstance(item, str):
+            raise InvalidReport(
+                f"every entry in {field!r} must be a string, got {type(item).__name__}"
+            )
+        strings.append(item)
+    return strings
+
+
+def parse_map(text: str) -> RepoMap:
+    payload = load_object(text)
+    return RepoMap(
+        repository=require(payload, "repository", str),
+        entry_points=to_strings(require(payload, "entry_points", list), "entry_points"),
+        key_symbols=[to_symbol(item) for item in require(payload, "key_symbols", list)],
+        data_flow=to_strings(require(payload, "data_flow", list), "data_flow"),
+        first_change=require(payload, "first_change", str),
+        findings=[to_finding(item) for item in require(payload, "findings", list)],
+    )
