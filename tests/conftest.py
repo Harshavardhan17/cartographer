@@ -1,0 +1,36 @@
+import pathlib
+import subprocess
+from collections.abc import Callable
+
+import pytest
+
+APP = 'VALUE = 1\n\n\ndef greet(name: str) -> str:\n    return f"hello {name}"\n'
+
+
+def git(root: pathlib.Path, *arguments: str) -> None:
+    subprocess.run(("git", "-C", str(root), *arguments), check=True, capture_output=True)
+
+
+@pytest.fixture
+def checkout(tmp_path: pathlib.Path) -> pathlib.Path:
+    root = tmp_path / "sample"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "app.py").write_text(APP)
+    (root / "README.md").write_text("# hello\n")
+    git(root, "init", "-q")
+    git(root, "config", "user.email", "tests@example.invalid")
+    git(root, "config", "user.name", "cartographer tests")
+    git(root, "config", "commit.gpgsign", "false")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "first commit")
+    return root
+
+
+@pytest.fixture
+def add_commit(checkout: pathlib.Path) -> Callable[[str], None]:
+    def make(name: str) -> None:
+        (checkout / name).write_text("EXTRA = 2\n")
+        git(checkout, "add", "-A")
+        git(checkout, "commit", "-qm", f"add {name}")
+
+    return make

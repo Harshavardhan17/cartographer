@@ -10,7 +10,7 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
-from cartographer import mapper, tools
+from cartographer import mapper, mrtr, revisions, tools
 from cartographer.budget import source_files
 from cartographer.records import InvalidReport
 
@@ -21,6 +21,13 @@ MAX_INDEXED = 500
 MAX_OUTLINED = 200
 MAX_TURNS = 20
 MAPPING = threading.Lock()
+REFUSALS = (
+    tools.ToolError,
+    mrtr.StateError,
+    revisions.RevisionError,
+    InvalidReport,
+    httpx.HTTPError,
+)
 
 mcp = MCPServer("cartographer")
 
@@ -30,7 +37,7 @@ def attempt(
 ) -> str:
     try:
         return action(*arguments)
-    except (tools.ToolError, InvalidReport, httpx.HTTPError) as error:
+    except REFUSALS as error:
         message = str(error).replace("with read_file", "with read_repo_file")
         raise refusal(message) from error
 
@@ -85,23 +92,56 @@ def read_repo_file(path: str, start: int, end: int) -> str:
     return attempt(tools.read_file, path, start, end)
 
 
-def rendered_map(root: pathlib.Path, max_turns: int) -> str:
+def rendered_map(root: pathlib.Path, max_turns: int, commit: str) -> str:
     with MAPPING:
         previous = tools.SANDBOX
         try:
-            return mapper.render(mapper.map_repo(root, max_turns=max_turns))
+            body = mapper.render(mapper.map_repo(root, max_turns=max_turns))
         finally:
             tools.set_sandbox(previous)
+    return f"{body.rstrip()}\n\nMapped from {root} at {commit}\n"
+
+
+def mapped(target: pathlib.Path, budget: int, request: str, commit: str, request_state: str) -> str:
+    if not (target / ".git").exists():
+        raise revisions.RevisionError(
+            f"{target} is not a git checkout. cartographer pins every map to a commit, "
+            f"so it maps git repositories only."
+        )
+    head = revisions.commit_for(target, "HEAD")
+    if not commit:
+        return mrtr.input_required(
+            f"which revision of {target.name} should be mapped",
+            revisions.candidates(target, head),
+            mrtr.seal({"head": head}, request=request),
+        )
+    if mrtr.unseal(request_state, request=request)["head"] != head:
+        raise mrtr.StateError(
+            f"HEAD is now {head[:12]}, which is not what those revisions were listed "
+            f"from; call again with an empty request_state"
+        )
+    sha = revisions.commit_for(target, commit)
+    if sha != head:
+        raise revisions.RevisionError(
+            f"{commit} is {sha[:12]}, but the files on disk are HEAD {head[:12]}; "
+            f"check that revision out first, or answer HEAD"
+        )
+    label = f"{sha} plus uncommitted changes" if revisions.dirty(target) else sha
+    return rendered_map(target, budget, label)
 
 
 @mcp.tool()
-async def map_repo(root: str, max_turns: int) -> str:
+async def map_repo(root: str, max_turns: int, commit: str, request_state: str) -> str:
     """Explore a repository from scratch and return a full onboarding map: entry points,
     the symbols that carry the weight, how data moves, where a first change would go, and
-    the evidence behind each claim. Takes an absolute path to a repository on this
-    machine, and a turn budget between 1 and 20 - higher values are clamped. This is the
-    expensive tool: it makes many model calls and takes a minute or more. For a question
-    about one file or one symbol, use outline_python_file and read_python_symbol instead.
+    the evidence behind each claim. Takes an absolute path to a git checkout on this
+    machine and a turn budget between 1 and 20 - higher values are clamped. Pass commit
+    and request_state as empty strings on the first call: the server replies with the
+    revisions it can map and a request_state string, and you call it again with the
+    person's answer in commit and that string copied verbatim into request_state. commit
+    takes one ref or sha, not the whole line the server printed. This is the expensive
+    tool: it makes many model calls and takes a minute or more. For a question about one
+    file or one symbol, use outline_python_file and read_python_symbol instead.
     """
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise ToolError(
@@ -112,7 +152,8 @@ async def map_repo(root: str, max_turns: int) -> str:
     if not target.is_dir():
         raise ToolError(f"{root} is not a directory")
     budget = min(max(max_turns, 1), MAX_TURNS)
-    return await asyncio.to_thread(attempt, rendered_map, target, budget)
+    request = mrtr.request_digest("map_repo", {"root": str(target), "max_turns": budget})
+    return await asyncio.to_thread(attempt, mapped, target, budget, request, commit, request_state)
 
 
 @mcp.resource(INDEX_URI)

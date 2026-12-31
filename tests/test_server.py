@@ -2,13 +2,15 @@ import asyncio
 import pathlib
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
+from conftest import APP
 from mcp import Client, MCPError
 
-from cartographer import agent, probe, server, tools
+from cartographer import agent, probe, revisions, server, tools
 from cartographer.records import Finding, RepoMap, Symbol
 
 SAMPLE_MAP = RepoMap(
@@ -86,7 +88,13 @@ def fetch_prompt(name: str, arguments: dict[str, Any]) -> Any:
     return rpc("get_prompt", name, arguments)
 
 
-APP = 'VALUE = 1\n\n\ndef greet(name: str) -> str:\n    return f"hello {name}"\n'
+def ask(root: pathlib.Path, max_turns: int = 6) -> dict[str, Any]:
+    return {"root": str(root), "max_turns": max_turns, "commit": "", "request_state": ""}
+
+
+def answered(root: pathlib.Path, max_turns: int = 6, commit: str = "HEAD") -> dict[str, Any]:
+    question = probe.text_of(call("map_repo", ask(root, max_turns)))
+    return ask(root, max_turns) | {"commit": commit, "request_state": question.splitlines()[-1]}
 
 
 @pytest.fixture
@@ -276,56 +284,80 @@ def test_the_prompt_is_advertised_with_both_of_its_arguments() -> None:
     ]
 
 
-def test_map_repo_warns_about_what_it_costs_and_names_the_cheap_alternative() -> None:
+def test_map_repo_warns_about_what_it_costs_and_names_what_it_needs_back() -> None:
     expensive = named("map_repo")
 
     assert "a minute or more" in expensive.description
     assert "read_python_symbol" in expensive.description
-    assert sorted(expensive.input_schema["required"]) == ["max_turns", "root"]
+    assert "empty strings on the first call" in expensive.description
+    assert sorted(expensive.input_schema["required"]) == [
+        "commit",
+        "max_turns",
+        "request_state",
+        "root",
+    ]
 
 
-def test_map_repo_renders_the_map_it_was_given(
-    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+def test_the_first_call_asks_which_revision_and_spends_nothing(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
 ) -> None:
-    target = tmp_path / "click"
-    target.mkdir()
+    result = call("map_repo", ask(checkout))
+    text = probe.text_of(result)
 
-    text = probe.text_of(call("map_repo", {"root": str(target), "max_turns": 6}))
+    assert probe.failed(result) is False
+    assert text.startswith("input required: which revision of sample should be mapped")
+    assert f"HEAD {revisions.commit_for(checkout, 'HEAD')[:12]}" in text
+    assert stub_mapper == []
+
+
+def test_the_answer_plus_the_state_completes_the_map(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    text = probe.text_of(call("map_repo", answered(checkout)))
 
     assert text.startswith("# click")
     assert "`src/click/core.py:959` **Command** (class)" in text
     assert "1. argv reaches Command.main" in text
-    assert stub_mapper == [(target.resolve(), 6)]
+    head = revisions.commit_for(checkout, "HEAD")
+    assert text.endswith(f"Mapped from {checkout.resolve()} at {head}")
+    assert stub_mapper == [(checkout.resolve(), 6)]
+
+
+def test_a_map_of_uncommitted_changes_says_so(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    (checkout / "src" / "app.py").write_text("VALUE = 2\n")
+
+    text = probe.text_of(call("map_repo", answered(checkout)))
+
+    assert text.endswith("plus uncommitted changes")
 
 
 def test_map_repo_puts_back_the_root_the_other_tools_serve(
     monkeypatch: pytest.MonkeyPatch,
     stub_mapper: list[tuple[pathlib.Path, int]],
-    tmp_path: pathlib.Path,
+    checkout: pathlib.Path,
 ) -> None:
-    served = tmp_path / "served"
-    other = tmp_path / "other"
+    served = checkout.parent / "served"
     served.mkdir()
-    other.mkdir()
     monkeypatch.setattr(tools, "SANDBOX", served.resolve())
 
-    call("map_repo", {"root": str(other), "max_turns": 4})
+    call("map_repo", answered(checkout))
 
+    assert stub_mapper == [(checkout.resolve(), 6)]
     assert tools.SANDBOX == served.resolve()
 
 
 def test_a_provider_failure_is_readable_and_leaves_the_served_root_alone(
-    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path, tmp_path: pathlib.Path
+    monkeypatch: pytest.MonkeyPatch, repo: pathlib.Path, checkout: pathlib.Path
 ) -> None:
     def refused(*_: Any, **__: Any) -> dict[str, Any]:
         raise httpx.HTTPError("429 Too Many Requests")
 
-    other = tmp_path / "other"
-    other.mkdir()
     monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
     monkeypatch.setattr(agent, "post", refused)
 
-    result = call("map_repo", {"root": str(other), "max_turns": 4})
+    result = call("map_repo", answered(checkout))
 
     assert probe.failed(result) is True
     assert "429 Too Many Requests" in probe.text_of(result)
@@ -335,7 +367,7 @@ def test_a_provider_failure_is_readable_and_leaves_the_served_root_alone(
 def test_a_cheap_tool_is_answered_while_a_map_is_running(
     monkeypatch: pytest.MonkeyPatch,
     stub_mapper: list[tuple[pathlib.Path, int]],
-    tmp_path: pathlib.Path,
+    checkout: pathlib.Path,
 ) -> None:
     finish = threading.Event()
 
@@ -343,9 +375,10 @@ def test_a_cheap_tool_is_answered_while_a_map_is_running(
         assert finish.wait(timeout=5)
         return SAMPLE_MAP
 
+    arguments = answered(checkout)
+
     async def action() -> tuple[bool, str]:
         async with Client(server.mcp) as client:
-            arguments = {"root": str(tmp_path), "max_turns": 1}
             mapping = asyncio.create_task(client.call_tool("map_repo", arguments))
             await asyncio.sleep(0.05)
             await client.call_tool("list_repo_files", {"pattern": "*.py"})
@@ -364,7 +397,7 @@ def test_a_cheap_tool_is_answered_while_a_map_is_running(
 def test_two_maps_never_run_at_the_same_time(
     monkeypatch: pytest.MonkeyPatch,
     stub_mapper: list[tuple[pathlib.Path, int]],
-    tmp_path: pathlib.Path,
+    checkout: pathlib.Path,
 ) -> None:
     running: list[pathlib.Path] = []
     overlaps: list[int] = []
@@ -376,9 +409,10 @@ def test_two_maps_never_run_at_the_same_time(
         running.remove(root)
         return SAMPLE_MAP
 
+    arguments = answered(checkout)
+
     async def action() -> None:
         async with Client(server.mcp) as client:
-            arguments = {"root": str(tmp_path), "max_turns": 1}
             await asyncio.gather(*(client.call_tool("map_repo", arguments) for _ in range(2)))
 
     monkeypatch.setattr(server.mapper, "map_repo", slow)
@@ -388,21 +422,18 @@ def test_two_maps_never_run_at_the_same_time(
     assert overlaps == [1, 1]
 
 
-def test_map_repo_clamps_a_turn_budget_it_did_not_choose(
-    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+def test_a_clamped_budget_still_matches_the_state_it_was_issued_with(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
 ) -> None:
-    target = tmp_path / "click"
-    target.mkdir()
+    call("map_repo", answered(checkout, max_turns=500) | {"max_turns": 20})
 
-    call("map_repo", {"root": str(target), "max_turns": 500})
-
-    assert stub_mapper == [(target.resolve(), server.MAX_TURNS)]
+    assert stub_mapper == [(checkout.resolve(), server.MAX_TURNS)]
 
 
 def test_map_repo_refuses_a_root_that_is_not_a_directory(
     stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
 ) -> None:
-    result = call("map_repo", {"root": str(tmp_path / "absent"), "max_turns": 6})
+    result = call("map_repo", ask(tmp_path / "absent"))
 
     assert probe.failed(result) is True
     assert "not a directory" in probe.text_of(result)
@@ -414,10 +445,69 @@ def test_map_repo_names_the_variable_when_the_server_has_no_key(
 ) -> None:
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
 
-    result = call("map_repo", {"root": str(tmp_path), "max_turns": 6})
+    result = call("map_repo", ask(tmp_path))
 
     assert probe.failed(result) is True
     assert "OPENROUTER_API_KEY" in probe.text_of(result)
+
+
+def test_a_state_string_issued_for_a_different_budget_is_refused(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    result = call("map_repo", answered(checkout, max_turns=6) | {"max_turns": 9})
+
+    assert probe.failed(result) is True
+    assert "different request" in probe.text_of(result)
+    assert stub_mapper == []
+
+
+def test_an_answer_with_no_state_is_refused(
+    stub_mapper: list[tuple[pathlib.Path, int]], checkout: pathlib.Path
+) -> None:
+    result = call("map_repo", ask(checkout) | {"commit": "HEAD"})
+
+    assert probe.failed(result) is True
+    assert "without echoing request_state" in probe.text_of(result)
+    assert stub_mapper == []
+
+
+def test_head_moving_invalidates_the_revisions_that_were_offered(
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    checkout: pathlib.Path,
+    add_commit: Callable[[str], None],
+) -> None:
+    retry = answered(checkout)
+    add_commit("extra.py")
+
+    result = call("map_repo", retry)
+
+    assert probe.failed(result) is True
+    assert "not what those revisions were listed from" in probe.text_of(result)
+    assert stub_mapper == []
+
+
+def test_a_directory_without_git_is_refused_before_the_question(
+    stub_mapper: list[tuple[pathlib.Path, int]], tmp_path: pathlib.Path
+) -> None:
+    result = call("map_repo", ask(tmp_path))
+
+    assert probe.failed(result) is True
+    assert "is not a git checkout" in probe.text_of(result)
+    assert stub_mapper == []
+
+
+def test_a_revision_that_is_not_checked_out_is_refused(
+    stub_mapper: list[tuple[pathlib.Path, int]],
+    checkout: pathlib.Path,
+    add_commit: Callable[[str], None],
+) -> None:
+    add_commit("extra.py")
+
+    result = call("map_repo", answered(checkout, commit="HEAD~1"))
+
+    assert probe.failed(result) is True
+    assert "check that revision out first" in probe.text_of(result)
+    assert stub_mapper == []
 
 
 def test_the_onboarding_prompt_routes_to_the_cheap_path_first() -> None:

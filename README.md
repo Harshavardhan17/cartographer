@@ -8,7 +8,7 @@ Built in the open over 30 days. Each day adds one capability and one write-up.
 
 ## Status
 
-Day 11. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server and use from an editor are still to be tried. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
+Day 12. An MCP server offers the agent's four reading tools and the mapping itself to any MCP client, plus an index and a symbol outline of the repository, single files, and two ready-made prompts. It has been tested with this project's own client; a full map through the server and use from an editor are still to be tried. Before mapping, the server now asks which commit to map, and stamps the map with it. The agent maps a whole repository: it explores with four tools, `list_files`, `outline`, `read_symbol` and `read_file`, in a bounded loop, so it can read one Python definition instead of a whole file, then a separate model call turns what it read into a Markdown onboarding map with entry points, key symbols, data flow and evidence for each claim. In the one measured run the new tools cut the input tokens spent exploring, but the final map was cut off at the output cap and never written; the numbers are in `docs/tool-design.md` and the known weaknesses are listed below. This is an early version; follow along or come back at v1.0.
 
 ## Why
 
@@ -65,14 +65,18 @@ Honest, as of v0.1. Reviews of real runs are in `docs/reviews/`.
 3. One server process serves one repository, fixed by `CARTOGRAPHER_ROOT` before it
    starts. `map_repo` takes any path the process can read, and sends what it reads there to
    the model provider. While a map runs, the other tools answer about the mapped repository.
-4. Line numbers for Python symbols come from the file's syntax tree. Other line numbers can
+4. `map_repo` maps git checkouts only, and asks which revision before it starts.
+   The answer comes back with a sealed `request_state` string it minted, valid for
+   five minutes and only for that exact call. The question goes to the model as text, so
+   the model could answer it without asking you.
+5. Line numbers for Python symbols come from the file's syntax tree. Other line numbers can
    still be wrong, and a right line number does not mean the code there was read: an outline
    supplies one for symbols the run never opened.
-5. Nothing carries between runs. Mapping the same repository twice shares no work.
-6. Confidence is self-reported and unscored. There is no measurement of accuracy yet.
-7. The repository it reads is untrusted input, and its contents go straight into the
+6. Nothing carries between runs. Mapping the same repository twice shares no work.
+7. Confidence is self-reported and unscored. There is no measurement of accuracy yet.
+8. The repository it reads is untrusted input, and its contents go straight into the
    prompt.
-8. Every reply is capped at 2048 output tokens unless you raise
+9. Every reply is capped at 2048 output tokens unless you raise
    `CARTOGRAPHER_MAX_TOKENS`. A long exploration summary is cut off
    without warning, and a long map fails as invalid JSON.
 
