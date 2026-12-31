@@ -31,12 +31,26 @@ def failed(result: Any) -> bool:
     return bool(getattr(result, "is_error", False) or getattr(result, "isError", False))
 
 
+def prompt_text(result: Any) -> str:
+    rendered: list[str] = []
+    for message in items(result, "messages"):
+        content = getattr(message, "content", message)
+        rendered.append(attribute(content, "text") or str(content))
+    return "\n".join(rendered).strip()
+
+
 async def describe() -> str:
     lines = [f"root     {tools.SANDBOX}"]
     async with Client(server.mcp) as client:
         for tool in items(await client.list_tools(), "tools"):
             lines.append(f"tool     {tool.name}")
-            lines.append(f"         {tool.description}")
+        for resource in items(await client.list_resources(), "resources"):
+            lines.append(f"resource {attribute(resource, 'uri')}")
+        templates = await client.list_resource_templates()
+        for template in items(templates, "resource_templates", "resourceTemplates"):
+            lines.append(f"template {attribute(template, 'uri_template', 'uriTemplate')}")
+        for prompt in items(await client.list_prompts(), "prompts"):
+            lines.append(f"prompt   {prompt.name}")
         result = await client.call_tool("list_repo_files", {"pattern": "*.py"})
         lines.append(f"call     list_repo_files('*.py')  failed={failed(result)}")
         lines.append(text_of(result))
