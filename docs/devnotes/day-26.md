@@ -872,9 +872,120 @@ Remove `record_exception=False, set_status_on_exception=False` from `span`, and 
 
 **What each part does:** it installs two small packages, 0.37 MB together. The version is the one of the API that is already there.
 
-Then remove the two `type: ignore` comments in `file_tracer`.
+In `file_tracer`, the two imports no longer need a comment.
 
-**Check it:** `uv run mypy src` is clean.
+**Add this code** there, in place of the old imports:
+
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+
+Now the tests can use the real SDK. In `tests/test_tracing.py`, import `SpanProcessor` and `TracerProvider` from `opentelemetry.sdk.trace`, and `mapper` from `cartographer`.
+
+**Add this code** at the end of the file:
+
+    # From here on the SDK is the real one, and nothing of the writing is replaced.
+
+    @pytest.fixture
+    def written(
+        desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch, scripted: Any
+    ) -> pathlib.Path:
+        """The file that a whole scripted scan leaves."""
+        command(monkeypatch, "--trace", repo)
+        (left,) = tracing.TRACES.iterdir()
+        return left
+
+    def test_the_real_sdk_writes_the_same_tree(written: pathlib.Path) -> None:
+        rows = tracing.read(written)
+
+        scan, explore = named(rows, "scan"), named(rows, "step explore")
+        assert scan["parent"] is None
+        assert explore["parent"] == scan["id"]
+        assert named(rows, "execute_tool read_file")["parent"] == explore["id"]
+        assert [row["attributes"][tracing.INPUT] for row in rows if tracing.is_model_call(row)] == [
+            100
+        ] * 4
+        assert len(tracing.under(rows, scan)) == len(rows) - 1
+
+    def test_the_real_file_holds_no_line_of_code_prompt_or_map_and_no_key(
+        written: pathlib.Path,
+    ) -> None:
+        raw = written.read_text()
+        private = [
+            *APP.splitlines(),
+            *mapper.TASK.splitlines(),
+            *mapper.render(MAP).splitlines(),
+            "hello {name}",
+            CLAIM,
+            SECRET,
+            "Bearer",
+        ]
+
+        assert [text for text in private if len(text.strip()) > 5 and text.strip() in raw] == []
+        assert set(json.loads(raw.splitlines()[0])) == {
+            "name",
+            "id",
+            "parent",
+            "start",
+            "seconds",
+            "attributes",
+        }
+
+    def test_an_error_gives_the_real_span_no_message_and_no_stack() -> None:
+        ended: list[Any] = []
+
+        class Keep(SpanProcessor):
+            def on_end(self, span: Any) -> None:
+                ended.append(span)
+
+        provider = TracerProvider()
+        provider.add_span_processor(Keep())
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(tracing, "TRACER", provider.get_tracer("test"))
+            with pytest.raises(ValueError), tracing.span("step x"):
+                raise ValueError("the file says: hunter2")
+
+        assert ended[0].events == ()
+        assert ended[0].status.description is None
+        assert dict(ended[0].attributes) == {"error.type": "ValueError"}
+
+    def test_spans_of_others_do_not_land_in_the_file(
+        tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        set_for_all: list[Any] = []
+        monkeypatch.setattr(trace, "set_tracer_provider", set_for_all.append)
+        with tracing.file_tracer(tmp_path / "one.jsonl") as ours:
+            with trace.get_tracer("somebody-else").start_as_current_span("private"):
+                pass
+            with ours.start_as_current_span("scan"):
+                pass
+
+        assert [row["name"] for row in tracing.read(tmp_path / "one.jsonl")] == ["scan"]
+        assert set_for_all == []
+
+    def test_a_scan_that_dies_leaves_the_spans_that_ended(
+        desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch, scripted: Any
+    ) -> None:
+        scripted(TURNS[:1])
+
+        with pytest.raises(IndexError):
+            command(monkeypatch, "--trace", repo)
+
+        (left,) = tracing.TRACES.iterdir()
+        rows = tracing.read(left)
+        assert named(rows, "scan")["attributes"] == {"error.type": "IndexError"}
+        assert named(rows, "execute_tool " + TURNS[0]["tool_calls"][0]["function"]["name"])
+
+**What each part does:**
+
+- `written` runs a scripted scan with `--trace` and nothing replaced. The tests read the file that it leaves.
+- **`test_the_real_file_holds_no_line_of_code_...`** looks for each line of the sample code, the prompt and the map, and for the key.
+- **`test_an_error_gives_the_real_span_...`** asks the real span: no event, no message, only the type.
+- **`test_spans_of_others_...`** makes a span with the global tracer. It must not land in our file.
+- **`test_a_scan_that_dies_...`** is the case where you need a trace most.
+
+In the recorded build this installed `opentelemetry-sdk` 1.46.2 and `opentelemetry-semantic-conventions` 0.67b2, and changed no other package.
+
+**Check it:** `uv run mypy src` is clean, and `uv run pytest -q` passes: 343 in the recorded build. Repeat step 6. Four fail now, and one of them uses the real SDK.
 
 ## Step 8 — One traced scan
 
@@ -895,6 +1006,8 @@ Then remove the two `type: ignore` comments in `file_tracer`.
 **Check it:** the first row of the last table is the answer to the first half of the question, and the largest share in the table of the steps is the
 second half. Then open the trace file and look for a line of code. There must be none.
 
+In the recorded run, the first row was the outline of `core.py`: 7,465 characters, sent 15 times. The step was `explore`, with 73% of the input tokens. Yours will differ.
+
 ## Step 9 — Write `docs/tracing.md`
 
 **Where:** `docs/tracing.md` — new file. Add a line to `docs/security.md`.
@@ -911,7 +1024,7 @@ This is the recorded build's version. Use your own run.
 
     The first records what each step did. The second reads the newest trace and prints it. Without `--trace` nothing is recorded.
 
-    
+    The spans are written by `opentelemetry-sdk` 1.46.2. It is pinned to the version of the API that the MCP library brings.
 
     ## What is recorded
 
@@ -964,7 +1077,44 @@ This is the recorded build's version. Use your own run.
     The question was fixed before the scan: *which single tool result put the most text into the requests, counted once for each request it was sent
     in, and which step used the most input tokens?*
 
-    
+    1 January 2027, click `8.5.0`, free model, planned first, one run. 20 requests, 579,569 tokens in, 14,285 out. It went back once for six symbols
+    in files it had not read, and stopped at the question. It was not answered.
+
+    | Step | Pass | Requests | Tokens in | Share |
+    |---|---|---|---|---|
+    | explore | 0 | 15 | 424,765 | 73% |
+    | write the map | 0 | 1 | 58,986 | 10% |
+    | second look | 0 | 3 | 25,440 | 4% |
+    | write the map | 1 | 1 | 70,378 | 12% |
+
+    | Tool result | Characters | Times sent | Total | Share |
+    |---|---|---|---|---|
+    | `outline` of `core.py` | 7,465 | 15 | 111,975 | 7% |
+    | `read_file`, `pyproject.toml` | 6,970 | 15 | 104,550 | 6% |
+    | `read_symbol` in `core.py` | 8,361 | 12 | 100,332 | 6% |
+    | `read_file`, part of `core.py` | 8,159 | 12 | 97,908 | 6% |
+    | `read_file`, `__init__.py` | 6,193 | 14 | 86,702 | 5% |
+    | ... | | | | |
+    | `read_symbol` in `parser.py` | 13,028 | 3 | 39,084 | 2% |
+
+    There were 126 tool results. The table shows the first five and number ten.
+
+    - **Which tool result?** The outline of `src/click/core.py`. It came early, so it was sent 15 times. It is 7% of all tool text that was sent.
+    - **Which step?** Exploring, with 73% of the input tokens.
+    - **The largest result is only number ten.** It has 13,028 characters, but it came in the second look and was sent three times.
+
+    **Found afterwards, and not part of the question:** no single result explains the run. But 102 of the 126 results are from `core.py`, and together
+    they are 70% of the tool text that was sent.
+
+    **The second count agrees.** Requests and tokens were also counted at the network call: 20 and 579,569, the same as in the trace.
+
+    **Nothing private was found.** 3,031 different lines of 30 or more characters, from the conversation, the prompt and the map, were looked for in the
+    trace file. None was in it. The file has 156 spans and 54,983 bytes.
+
+    The map has 15 symbols. All names and lines are right by the rule of `docs/evals.md`, and it scores 0.89.
+
+    What this does not show: why the scan of Day 20 was so large. That one was not traced. The seconds in this trace are not the speed of the
+    agent either, because the runner kept at least four seconds between two requests.
 
 **What each part does:** first what is recorded, then what never is, then how to delete it.
 

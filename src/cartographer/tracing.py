@@ -151,11 +151,8 @@ def line(done: Any) -> str:
 def file_tracer(path: pathlib.Path) -> Iterator[trace.Tracer]:
     """The one place that knows the SDK. The global provider stays as it is, so nobody else's
     spans land in this file."""
-    from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-not-found]
-    from opentelemetry.sdk.trace.export import (  # type: ignore[import-not-found]
-        ConsoleSpanExporter,
-        SimpleSpanProcessor,
-    )
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
 
     with path.open("w") as out:
         provider = TracerProvider()

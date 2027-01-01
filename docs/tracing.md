@@ -5,7 +5,7 @@
 
 The first records what each step did. The second reads the newest trace and prints it. Without `--trace` nothing is recorded.
 
-<!-- PENDING-RUN: needs opentelemetry-sdk 1.46.2. Until it is installed, `--trace` stops with an import error. -->
+The spans are written by `opentelemetry-sdk` 1.46.2. It is pinned to the version of the API that the MCP library brings.
 
 ## What is recorded
 
@@ -58,6 +58,41 @@ we set it, its spans would land in this file, and the list above would be the on
 The question was fixed before the scan: *which single tool result put the most text into the requests, counted once for each request it was sent
 in, and which step used the most input tokens?*
 
-<!-- PENDING-RUN: one scan, planned in maps/day-26/run.py. Put in: the table of the steps, the first rows of the third table, and the two answers.
-Also: do the requests and tokens in the trace equal the separate count at the network call? If not, say so first.
-Also: how many private lines were tried and how many were found in the trace. It must be 0. If it is not, that is the result of the day. -->
+1 January 2027, click `8.5.0`, free model, planned first, one run. 20 requests, 579,569 tokens in, 14,285 out. It went back once for six symbols
+in files it had not read, and stopped at the question. It was not answered.
+
+| Step | Pass | Requests | Tokens in | Share |
+|---|---|---|---|---|
+| explore | 0 | 15 | 424,765 | 73% |
+| write the map | 0 | 1 | 58,986 | 10% |
+| second look | 0 | 3 | 25,440 | 4% |
+| write the map | 1 | 1 | 70,378 | 12% |
+
+| Tool result | Characters | Times sent | Total | Share |
+|---|---|---|---|---|
+| `outline` of `core.py` | 7,465 | 15 | 111,975 | 7% |
+| `read_file`, `pyproject.toml` | 6,970 | 15 | 104,550 | 6% |
+| `read_symbol` in `core.py` | 8,361 | 12 | 100,332 | 6% |
+| `read_file`, part of `core.py` | 8,159 | 12 | 97,908 | 6% |
+| `read_file`, `__init__.py` | 6,193 | 14 | 86,702 | 5% |
+| ... | | | | |
+| `read_symbol` in `parser.py` | 13,028 | 3 | 39,084 | 2% |
+
+There were 126 tool results. The table shows the first five and number ten.
+
+- **Which tool result?** The outline of `src/click/core.py`. It came early, so it was sent 15 times. It is 7% of all tool text that was sent.
+- **Which step?** Exploring, with 73% of the input tokens.
+- **The largest result is only number ten.** It has 13,028 characters, but it came in the second look and was sent three times.
+
+**Found afterwards, and not part of the question:** no single result explains the run. But 102 of the 126 results are from `core.py`, and together
+they are 70% of the tool text that was sent.
+
+**The second count agrees.** Requests and tokens were also counted at the network call: 20 and 579,569, the same as in the trace.
+
+**Nothing private was found.** 3,031 different lines of 30 or more characters, from the conversation, the prompt and the map, were looked for in the
+trace file. None was in it. The file has 156 spans and 54,983 bytes.
+
+The map has 15 symbols. All names and lines are right by the rule of `docs/evals.md`, and it scores 0.89.
+
+What this does not show: why the scan of Day 20 was so large. That one was not traced. The seconds in this trace are not the speed of the
+agent either, because the runner kept at least four seconds between two requests.

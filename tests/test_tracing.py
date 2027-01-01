@@ -11,8 +11,9 @@ from typing import Any
 import pytest
 from opentelemetry import trace
 from opentelemetry.context import get_current
+from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 
-from cartographer import agent, graph, tracing
+from cartographer import agent, graph, mapper, tracing
 from cartographer.records import Finding
 from conftest import APP
 from test_client import call_of
@@ -372,3 +373,102 @@ def test_the_tree_is_indented_by_parent() -> None:
     assert lines[1].startswith("  step explore ")
     assert lines[2].startswith("    chat m ")
     assert len(lines) == len(STORY)
+
+
+# From here on the SDK is the real one, and nothing of the writing is replaced.
+
+
+@pytest.fixture
+def written(
+    desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch, scripted: Any
+) -> pathlib.Path:
+    """The file that a whole scripted scan leaves."""
+    command(monkeypatch, "--trace", repo)
+    (left,) = tracing.TRACES.iterdir()
+    return left
+
+
+def test_the_real_sdk_writes_the_same_tree(written: pathlib.Path) -> None:
+    rows = tracing.read(written)
+
+    scan, explore = named(rows, "scan"), named(rows, "step explore")
+    assert scan["parent"] is None
+    assert explore["parent"] == scan["id"]
+    assert named(rows, "execute_tool read_file")["parent"] == explore["id"]
+    assert [row["attributes"][tracing.INPUT] for row in rows if tracing.is_model_call(row)] == [
+        100
+    ] * 4
+    assert len(tracing.under(rows, scan)) == len(rows) - 1
+
+
+def test_the_real_file_holds_no_line_of_code_prompt_or_map_and_no_key(
+    written: pathlib.Path,
+) -> None:
+    raw = written.read_text()
+    private = [
+        *APP.splitlines(),
+        *mapper.TASK.splitlines(),
+        *mapper.render(MAP).splitlines(),
+        "hello {name}",
+        CLAIM,
+        SECRET,
+        "Bearer",
+    ]
+
+    assert [text for text in private if len(text.strip()) > 5 and text.strip() in raw] == []
+    assert set(json.loads(raw.splitlines()[0])) == {
+        "name",
+        "id",
+        "parent",
+        "start",
+        "seconds",
+        "attributes",
+    }
+
+
+def test_an_error_gives_the_real_span_no_message_and_no_stack() -> None:
+    ended: list[Any] = []
+
+    class Keep(SpanProcessor):
+        def on_end(self, span: Any) -> None:
+            ended.append(span)
+
+    provider = TracerProvider()
+    provider.add_span_processor(Keep())
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tracing, "TRACER", provider.get_tracer("test"))
+        with pytest.raises(ValueError), tracing.span("step x"):
+            raise ValueError("the file says: hunter2")
+
+    assert ended[0].events == ()
+    assert ended[0].status.description is None
+    assert dict(ended[0].attributes) == {"error.type": "ValueError"}
+
+
+def test_spans_of_others_do_not_land_in_the_file(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_for_all: list[Any] = []
+    monkeypatch.setattr(trace, "set_tracer_provider", set_for_all.append)
+    with tracing.file_tracer(tmp_path / "one.jsonl") as ours:
+        with trace.get_tracer("somebody-else").start_as_current_span("private"):
+            pass
+        with ours.start_as_current_span("scan"):
+            pass
+
+    assert [row["name"] for row in tracing.read(tmp_path / "one.jsonl")] == ["scan"]
+    assert set_for_all == []
+
+
+def test_a_scan_that_dies_leaves_the_spans_that_ended(
+    desk: pathlib.Path, repo: pathlib.Path, monkeypatch: pytest.MonkeyPatch, scripted: Any
+) -> None:
+    scripted(TURNS[:1])
+
+    with pytest.raises(IndexError):
+        command(monkeypatch, "--trace", repo)
+
+    (left,) = tracing.TRACES.iterdir()
+    rows = tracing.read(left)
+    assert named(rows, "scan")["attributes"] == {"error.type": "IndexError"}
+    assert named(rows, "execute_tool " + TURNS[0]["tool_calls"][0]["function"]["name"])
