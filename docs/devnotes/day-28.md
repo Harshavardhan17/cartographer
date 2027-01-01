@@ -548,7 +548,7 @@ Save the calls of your worst reply as a small file: name, arguments, and `read` 
 
     uv run pytest -q
 
-Everything passes: 434 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
+Everything passes: 439 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
 
 ## Step 6 — Run them over the healthy runs
 

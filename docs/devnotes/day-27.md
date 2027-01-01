@@ -743,7 +743,7 @@ Then add `spending.SpendingError` to the errors that `graph.py` and `server.py` 
 
     uv run pytest -q
 
-Everything passes: 416 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
+Everything passes: 421 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
 
 ## Step 7 — Look at the list
 

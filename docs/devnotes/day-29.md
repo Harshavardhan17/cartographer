@@ -674,7 +674,7 @@ In `server.py`, make `checkpoints.keep_state_out(target)` the first line of `map
 
     uv run pytest -q
 
-Everything passes: 483 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
+Everything passes: 488 in the recorded build, and one test is skipped until the model from Day 23 is on your disk.
 
 ## Step 6 — Break it
 
