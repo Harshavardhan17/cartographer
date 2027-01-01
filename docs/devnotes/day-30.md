@@ -371,12 +371,13 @@ Change `0.0.1` to `1.0.0` in both.
     | day-23 | 11 | 133,493 | 7,266 |
     | day-24 | 48 | 3,553,681 | 87,905 |
     | day-25 | 56 | 1,063,658 | 31,535 |
+    | day-26 | 20 | 579,569 | 14,285 |
     | day-27 | 17 | 595,344 | 7,706 |
     | day-28 | 16 | 682,122 | 8,795 |
     | day-30 | 13 | 215,141 | 9,595 |
-    | sum | 480 | 17,832,309 | 373,835 |
+    | sum | 500 | 18,411,878 | 388,120 |
 
-    **At least 480 requests and 17,832,309 tokens in.** A request counts when it was sent. One was in flight when its program was killed, and one was refused.
+    **At least 500 requests and 18,411,878 tokens in.** A request counts when it was sent. One was in flight when its program was killed, and one was refused.
 
     - **Missing:** Days 01 to 06, and Days 09 to 13. There is no log of them. The posts of Days 10 and 12 say that no model was used.
     - **The first three rows** are the full runs of Days 07 and 08. They come from the table in `docs/measurements.md`.
@@ -385,7 +386,9 @@ Change `0.0.1` to `1.0.0` in both.
 
     ## One last scan
 
-    1 January 2027, click `8.5.0`, planned first, one run, not repeated. The code was the code of v1.0, in a fresh clone that was installed from the lock file.
+    1 January 2027, click `8.5.0`, planned first, one run, not repeated. The code ran in a fresh clone that was installed from the lock file.
+    It was the code of v1.0 without one change that came after it: the package that writes traces. This scan made no trace. The traced scan of Day 26
+    ran later on the same day.
 
     - 13 requests, 215,141 tokens in, 9,595 out. It went back once, and stopped at the question. It was not answered.
     - The map has 11 symbols. All names and lines are right. The eval gives it 0.90. One map is not an average.
@@ -432,7 +435,7 @@ saved why a reply stopped. The logs of Days 14 to 18 have it.
 
 **What each part does:** lint and format, type-check `src`, run every test.
 
-**Check it:** all three are clean. In the recorded build 487 tests passed, and one was skipped, because it needs the model from Day 23 on your disk.
+**Check it:** all three are clean. In the recorded build 492 tests passed, and one was skipped, because it needs the model from Day 23 on your disk.
 
 ## Step 10 — Commit, tag the day, merge
 
